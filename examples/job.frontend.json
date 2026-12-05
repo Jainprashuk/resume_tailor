@@ -1,0 +1,6 @@
+{
+  "title": "Frontend Developer (React)",
+  "company": "Example Co",
+  "tags": ["React", "TypeScript", "Next.js"],
+  "description": "About the role\nYou will build our customer-facing web app.\n\nRequirements\n- 2+ years with React and TypeScript\n- Strong HTML, CSS and responsive design\n- Experience with Next.js and server-side rendering\n- Care about web performance and accessibility\n- Testing with Jest and React Testing Library\n\nNice to have\n- Storybook or a design system\n- GraphQL\n- Figma"
+}

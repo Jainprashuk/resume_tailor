@@ -1,0 +1,129 @@
+{
+  "basics": {
+    "name": "Your Name",
+    "email": "you@example.com",
+    "phone": "+91 90000 00000",
+    "location": "Bengaluru, India",
+    "links": ["github.com/you", "linkedin.com/in/you"]
+  },
+  "headlines": [
+    {"text": "Full Stack Developer — React, Node.js, MongoDB", "roles": ["fullstack"]},
+    {"text": "Frontend Developer — React, TypeScript, Next.js", "roles": ["frontend"]},
+    {"text": "Backend Developer — Node.js, Express, MongoDB", "roles": ["backend"]}
+  ],
+  "summaries": [
+    {"text": "Full stack developer with 3 years shipping React and Node.js products end to end, from schema design to deployment.", "roles": ["fullstack"]},
+    {"text": "Frontend developer with 3 years building fast, accessible React and TypeScript interfaces, focused on performance and reusable components.", "roles": ["frontend"]},
+    {"text": "Backend developer with 3 years designing REST APIs and background workers in Node.js and MongoDB, focused on reliability.", "roles": ["backend"]}
+  ],
+  "experience": [
+    {
+      "company": "Acme Fintech",
+      "title": "Software Engineer",
+      "location": "Bengaluru",
+      "start": "Jan 2023",
+      "end": "Present",
+      "bullets": [
+        {
+          "text": "Built the customer onboarding flow used by 40k+ users a month, cutting drop-off by 18%.",
+          "variants": [
+            "Built the React + TypeScript onboarding flow used by 40k+ users a month, cutting drop-off by 18% with form validation and accessible error states.",
+            "Built the onboarding APIs in Node.js and Express behind a flow used by 40k+ users a month, cutting drop-off by 18%."
+          ],
+          "tags": ["React", "TypeScript", "Node.js", "Accessibility"]
+        },
+        {
+          "text": "Improved dashboard load time from 4.2s to 1.6s.",
+          "variants": [
+            "Improved dashboard load time from 4.2s to 1.6s through code splitting, memoisation and lazy loading in React, raising the Lighthouse score to 94.",
+            "Improved dashboard load time from 4.2s to 1.6s by adding Redis caching and paginating MongoDB queries."
+          ],
+          "tags": ["Web Performance", "React", "Redis", "MongoDB"]
+        },
+        {
+          "text": "Created a shared component library adopted by 3 product teams.",
+          "variants": [
+            "Created a shared React component library with Storybook docs, adopted by 3 product teams as the company design system."
+          ],
+          "tags": ["Design Systems", "Storybook", "React"]
+        },
+        {
+          "text": "Set up automated tests and deploys for the main web app.",
+          "variants": [
+            "Set up Jest and React Testing Library tests plus GitHub Actions CI/CD for the main web app, taking coverage from 20% to 70%.",
+            "Set up CI/CD with GitHub Actions and Docker for the API services, cutting release time from a day to 20 minutes."
+          ],
+          "tags": ["Jest", "CI/CD", "Docker"]
+        }
+      ]
+    },
+    {
+      "company": "Startly",
+      "title": "Junior Web Developer",
+      "location": "Remote",
+      "start": "Jun 2021",
+      "end": "Dec 2022",
+      "bullets": [
+        {
+          "text": "Delivered 12 client websites and admin panels.",
+          "variants": [
+            "Delivered 12 responsive client websites in React and Tailwind CSS from Figma designs.",
+            "Delivered 12 client admin panels backed by Node.js REST APIs and MongoDB."
+          ],
+          "tags": ["React", "Tailwind CSS", "Figma", "Node.js", "MongoDB"]
+        },
+        {
+          "text": "Integrated payments and notifications for an e-commerce client.",
+          "variants": [
+            "Integrated Razorpay payments and email notifications for an e-commerce client using Node.js webhooks."
+          ],
+          "tags": ["Node.js", "REST APIs"]
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Job Outreach Tool",
+      "link": "github.com/you/outreach",
+      "tags": ["React", "Node.js", "MongoDB"],
+      "bullets": [
+        {"text": "Built a tool that finds recruiters and sends personalised emails at scale.",
+         "variants": ["Built a React + Node.js tool that finds recruiters and sends personalised Gmail campaigns, with a MongoDB-backed job queue."],
+         "tags": ["React", "Node.js", "MongoDB"]}
+      ]
+    },
+    {
+      "name": "Realtime Chat",
+      "tags": ["WebSockets", "React"],
+      "bullets": [
+        {"text": "Built a group chat app with typing indicators and read receipts.",
+         "variants": ["Built a group chat app with WebSockets (Socket.IO) and React, with typing indicators and read receipts."],
+         "tags": ["WebSockets", "React"]}
+      ]
+    },
+    {
+      "name": "Price Alert Bot",
+      "tags": ["Python"],
+      "bullets": [
+        {"text": "Wrote a Python bot that scrapes daily prices and sends WhatsApp alerts.", "tags": ["Python"]}
+      ]
+    },
+    {
+      "name": "Portfolio Site",
+      "tags": ["Next.js", "SSR"],
+      "bullets": [
+        {"text": "Built my portfolio with Next.js and server-side rendering, scoring 100 on Lighthouse.", "tags": ["Next.js", "SSR"]}
+      ]
+    }
+  ],
+  "skills": [
+    {"name": "Languages", "items": ["JavaScript", "TypeScript", "Python", "SQL"]},
+    {"name": "Frontend", "items": ["React", "Redux", "HTML", "CSS", "Tailwind CSS"]},
+    {"name": "Backend", "items": ["Node.js", "Express", "REST APIs", "MongoDB"]},
+    {"name": "Tools", "items": ["Git", "Docker", "Jest"]}
+  ],
+  "education": [
+    {"school": "Example Institute of Technology", "degree": "B.Tech, Computer Science", "start": "2017", "end": "2021"}
+  ]
+}

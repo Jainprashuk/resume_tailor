@@ -1,0 +1,65 @@
+"""
+Automatic checks on a rewrite. A training example is kept only if it passes
+every one: the model learns exactly what it is shown, so one fabricated
+example teaches fabrication.
+
+The same checks run on the fine-tuned model's output at inference.
+"""
+
+from __future__ import annotations
+
+import re
+
+from ..skills import Taxonomy, default
+from .prompt import MAX_CHARS
+
+# Digits glued to letters ("D3.js", "S3", "HTML5") are names, not facts.
+_NUM = re.compile(r"(?<![A-Za-z\d.])\d+(?:[.,]\d+)?")
+_FIRST_PERSON = re.compile(r"\b(I|my|me|we|our)\b")
+
+
+def numbers(text: str) -> set[str]:
+    return {n.replace(",", "") for n in _NUM.findall(text)}
+
+
+def _wanted_hits(texts: list[str], wanted: set[str], tax: Taxonomy) -> int:
+    return sum(len(set(tax.find(t)) & wanted) for t in texts)
+
+
+def validate(task: dict, out: list[str] | None, tax: Taxonomy | None = None) -> list[str]:
+    """Reasons to reject; empty means keep."""
+    tax = tax or default()
+    if out is None:
+        return ["reply was not valid JSON with a 'bullets' list"]
+    src = task["bullets"]
+    if len(out) != len(src):
+        return [f"expected {len(src)} bullets, got {len(out)}"]
+
+    reasons: list[str] = []
+    wanted = set(task["wanted"])
+    for i, (b, new) in enumerate(zip(src, out), 1):
+        allowed = set(b["may_mention"]) | set(tax.find(b["text"]))
+        found = set(tax.find(new))
+        extra = found - allowed
+        if extra:
+            reasons.append(f"#{i} names skills it may not: {sorted(extra)}")
+        unwanted = (found & allowed) - set(tax.find(b["text"])) - wanted
+        if unwanted:
+            reasons.append(f"#{i} adds skills the job didn't ask for: {sorted(unwanted)}")
+        if numbers(new) != numbers(b["text"]):
+            reasons.append(f"#{i} changed numbers: {sorted(numbers(b['text']))} -> {sorted(numbers(new))}")
+        if len(new) > MAX_CHARS:
+            reasons.append(f"#{i} is {len(new)} chars (max {MAX_CHARS})")
+        if len(new) < 20:
+            reasons.append(f"#{i} is too short")
+        if _FIRST_PERSON.search(new):
+            reasons.append(f"#{i} uses first person")
+
+    before = _wanted_hits([b["text"] for b in src], wanted, tax)
+    after = _wanted_hits(out, wanted, tax)
+    if after < before:
+        reasons.append(f"surfaces fewer wanted skills ({before} -> {after})")
+    possible = any((set(b["may_mention"]) & wanted) - set(tax.find(b["text"])) for b in src)
+    if possible and after == before and out == [b["text"] for b in src]:
+        reasons.append("returned the input unchanged although wanted skills could be surfaced")
+    return reasons

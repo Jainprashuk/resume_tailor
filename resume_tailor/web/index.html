@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>resume-tailor</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #16181d; --muted: #646b78; --line: #e3e6eb;
+    --accent: #2f5bea; --accent-soft: #e9efff; --good: #18794e; --good-soft: #e5f5ec;
+    --bad: #c4321f; --bad-soft: #fdecea; --warn: #9a6200; --warn-soft: #fff4dc;
+    --radius: 10px; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 24px; padding: 0 24px; height: 56px;
+           background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: -.01em; }
+  header h1 span { color: var(--muted); font-weight: 400; }
+  nav { display: flex; gap: 4px; }
+  nav button { border: 0; background: none; padding: 8px 14px; border-radius: 8px; font: inherit;
+               color: var(--muted); cursor: pointer; }
+  nav button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+  .tab { display: none; } .tab.on { display: block; }
+  .grid { display: grid; gap: 16px; }
+  .cols { grid-template-columns: 380px 1fr; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+  label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: 13px; }
+  input, select, textarea { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px;
+                            padding: 8px 10px; background: #fff; color: var(--ink); }
+  textarea { resize: vertical; }
+  textarea.code { font: 12px/1.45 var(--mono); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button.btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 12px;
+               font: inherit; cursor: pointer; color: var(--ink); }
+  button.btn:hover { border-color: #c5cad3; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%;
+                   padding: 10px; margin-top: 16px; }
+  button.primary:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .55; cursor: default; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 2px 9px; border-radius: 99px; font-size: 12px; background: #eef0f3; color: #3b414c; white-space: nowrap; }
+  .chip.good { background: var(--good-soft); color: var(--good); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.accent { background: var(--accent-soft); color: var(--accent); }
+  .scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .score { text-align: center; padding: 18px 12px; }
+  .score .num { font-size: 40px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
+  .score .num small { font-size: 16px; color: var(--muted); font-weight: 500; }
+  .score.after .num { color: var(--good); }
+  .bar { height: 6px; background: #edf0f4; border-radius: 99px; overflow: hidden; margin-top: 4px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; align-items: center; margin-top: 10px; font-size: 13px; }
+  ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 3px 0; }
+  .diff-entry { margin-top: 14px; }
+  .diff-entry h3 { font-size: 14px; margin: 0 0 6px; }
+  .bullet { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+  .bullet .b { color: var(--muted); text-decoration: line-through; text-decoration-color: #c9ced6; font-size: 13px; }
+  .bullet .a { margin-top: 3px; }
+  .bullet.same .a { color: var(--muted); }
+  .bullet .meta { margin-top: 5px; }
+  iframe { width: 100%; height: 900px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  tr.click:hover { background: #fafbfc; cursor: pointer; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+  .stat .num { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  .bars .line { display: grid; grid-template-columns: 120px 1fr 50px; gap: 10px; align-items: center; margin: 5px 0; font-size: 13px; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .err { background: var(--bad-soft); color: var(--bad); padding: 10px 12px; border-radius: 8px; margin-top: 12px; }
+  details summary { cursor: pointer; color: var(--accent); font-size: 13px; margin-top: 8px; }
+  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } .scores { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>resume-tailor <span>· Tier 0</span></h1>
+  <nav>
+    <button data-tab="tailor" class="on">Tailor</button>
+    <button data-tab="jobs">Jobs</button>
+    <button data-tab="data">Training data</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ── Tailor ─────────────────────────────────────────────────────────── -->
+  <section id="tailor" class="tab on">
+    <div class="grid cols">
+      <div class="card">
+        <h2>Input</h2>
+        <label>Resume</label>
+        <div class="row">
+          <button class="btn" id="load-example">Example resume</button>
+          <button class="btn" id="load-mine">My resume (my/resume.json)</button>
+        </div>
+        <details>
+          <summary>Edit resume JSON</summary>
+          <textarea id="resume" class="code" rows="16" spellcheck="false"></textarea>
+        </details>
+        <div id="resume-name" class="small muted" style="margin-top:6px"></div>
+
+        <label for="job-title">Job title</label>
+        <input id="job-title" placeholder="Frontend Developer (React)">
+        <label for="job-desc">Job description</label>
+        <textarea id="job-desc" rows="12" placeholder="Paste the job description…"></textarea>
+        <div class="row" style="margin-top:8px">
+          <span class="small muted">Samples:</span>
+          <span id="sample-jobs" class="row"></span>
+          <button class="btn" data-goto="jobs">Pick from collected jobs →</button>
+        </div>
+        <button class="btn primary" id="run">Tailor resume</button>
+        <div id="tailor-err"></div>
+      </div>
+
+      <div id="result">
+        <div class="card empty">Load a resume, add a job, then click <b>Tailor resume</b>.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Jobs ───────────────────────────────────────────────────────────── -->
+  <section id="jobs" class="tab">
+    <div class="card">
+      <div class="row">
+        <input id="job-q" placeholder="Search title or skill (e.g. react, django)" style="flex:1;min-width:220px">
+        <select id="job-role" style="width:180px"><option value="">All roles</option></select>
+      </div>
+      <div id="job-count" class="small muted" style="margin-top:8px"></div>
+      <table style="margin-top:8px">
+        <thead><tr><th>Title</th><th style="width:100px">Role</th><th style="width:90px">Source</th><th>Top skills</th></tr></thead>
+        <tbody id="job-rows"></tbody>
+      </table>
+      <div class="pager">
+        <button class="btn" id="job-prev">← Prev</button>
+        <span id="job-page" class="small muted"></span>
+        <button class="btn" id="job-next">Next →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Training data ──────────────────────────────────────────────────── -->
+  <section id="data" class="tab">
+    <div id="data-stats"></div>
+    <div class="card" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Teacher examples</h2>
+        <div class="row">
+          <button class="btn" data-kind="clean">Passed filter</button>
+          <button class="btn" data-kind="rejected">Rejected</button>
+        </div>
+      </div>
+      <div id="samples" style="margin-top:12px"></div>
+      <div class="pager">
+        <button class="btn" id="s-prev">← Prev</button>
+        <span id="s-page" class="small muted"></span>
+        <button class="btn" id="s-next">Next →</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const chips = (xs, cls = "") => `<div class="chips">${xs.map((x) => `<span class="chip ${cls}">${esc(x)}</span>`).join("")}</div>`;
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (!r.ok) {
+    let msg = `${r.status}`;
+    try { const j = await r.json(); msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+// ── tabs ──────────────────────────────────────────────────────────────────
+function show(tab) {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === tab));
+  if (tab === "jobs" && !jobsLoaded) loadJobs();
+  if (tab === "data") loadData();
+}
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => show(b.dataset.tab));
+document.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => show(b.dataset.goto));
+
+// ── tailor ────────────────────────────────────────────────────────────────
+function setResume(obj, label) {
+  $("#resume").value = JSON.stringify(obj, null, 2);
+  $("#resume-name").textContent = `Loaded: ${label} — ${obj.basics?.name ?? ""}`;
+}
+
+async function init() {
+  const ex = await api("/api/example");
+  setResume(ex.resume, "example resume");
+  $("#sample-jobs").innerHTML = "";
+  ex.jobs.forEach((j) => {
+    const b = document.createElement("button");
+    b.className = "btn"; b.textContent = j.title.split(/[(\-–]/)[0].trim();
+    b.onclick = () => setJob(j);
+    $("#sample-jobs").appendChild(b);
+  });
+  setJob(ex.jobs.find((j) => /front/i.test(j.title)) || ex.jobs[0]);
+}
+
+function setJob(j) {
+  $("#job-title").value = j.title || "";
+  $("#job-desc").value = j.description || "";
+  $("#job-desc").dataset.tags = JSON.stringify(j.tags || []);
+}
+$("#job-desc").addEventListener("input", () => { $("#job-desc").dataset.tags = "[]"; });
+
+$("#load-example").onclick = async () => setResume((await api("/api/example")).resume, "example resume");
+$("#load-mine").onclick = async () => {
+  try { setResume(await api("/api/my-resume"), "my/resume.json"); $("#tailor-err").innerHTML = ""; }
+  catch (e) { $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+};
+
+$("#run").onclick = async () => {
+  $("#tailor-err").innerHTML = "";
+  let resume;
+  try { resume = JSON.parse($("#resume").value); }
+  catch (e) { $("#tailor-err").innerHTML = `<div class="err">Resume JSON is invalid: ${esc(e.message)}</div>`; return; }
+  const job = { title: $("#job-title").value, description: $("#job-desc").value, tags: JSON.parse($("#job-desc").dataset.tags || "[]") };
+  if (!job.title && !job.description) { $("#tailor-err").innerHTML = `<div class="err">Add a job title or description.</div>`; return; }
+  $("#run").disabled = true; $("#run").textContent = "Tailoring…";
+  try { renderResult(await api("/tailor", { resume, job, options: { html: true } })); }
+  catch (e) { $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  finally { $("#run").disabled = false; $("#run").textContent = "Tailor resume"; }
+};
+
+function renderResult(r) {
+  const a = r.after, b = r.before;
+  const missReq = a.missing.filter((m) => !m.preferred).map((m) => m.skill);
+  const missPref = a.missing.filter((m) => m.preferred).map((m) => m.skill);
+  const changedCount = r.diff.reduce((n, e) => n + e.bullets.filter((x) => x.changed).length, 0);
+
+  $("#result").innerHTML = `
+    <div class="scores">
+      <div class="card score"><div class="muted small">ATS match before</div><div class="num">${b.score}<small>/100</small></div></div>
+      <div class="card score after"><div class="muted small">After tailoring</div><div class="num">${a.score}<small>/100</small></div>
+        <div class="small ${a.score - b.score > 0 ? "" : "muted"}" style="color:var(--good)">${a.score - b.score >= 0 ? "+" : ""}${a.score - b.score} points</div></div>
+      <div class="card score"><div class="muted small">Detected role</div><div class="num" style="font-size:26px;margin-top:8px">${esc(r.role)}</div>
+        <div class="small muted">${changedCount} bullet(s) reworded</div></div>
+    </div>
+
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:16px">
+      <div class="card">
+        <h2>Keywords</h2>
+        <div class="kv">
+          <span>Coverage</span><div><div class="small">${pct(b.coverage)} → <b>${pct(a.coverage)}</b></div><div class="bar"><i style="width:${pct(a.coverage)}"></i></div></div>
+          <span>Title match</span><div><div class="small">${pct(b.title_match)} → <b>${pct(a.title_match)}</b></div><div class="bar"><i style="width:${pct(a.title_match)}"></i></div></div>
+        </div>
+        <label>Matched</label>${a.matched.length ? chips(a.matched, "good") : '<span class="muted small">None</span>'}
+        <label>Missing: required</label>${missReq.length ? chips(missReq, "bad") : '<span class="muted small">None 🎉</span>'}
+        ${missPref.length ? `<label>Missing: nice to have</label>${chips(missPref, "warn")}` : ""}
+        <p class="small muted" style="margin-top:10px">Missing skills are never added. Add one to your resume only if you really have it.</p>
+      </div>
+      <div class="card">
+        <h2>What changed</h2>
+        ${r.changes.length ? `<ul class="plain">${r.changes.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : '<span class="muted">Nothing to change.</span>'}
+        ${a.warnings.length ? `<label>Format warnings</label><ul class="plain small">${a.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Bullets: before → after</h2>
+      ${r.diff.map((e) => `
+        <div class="diff-entry"><h3>${esc(e.entry)}</h3>
+          ${e.bullets.map((x, i) => `
+            <div class="bullet ${x.changed ? "" : "same"}">
+              ${x.changed ? `<div class="b">${esc(x.before)}</div>` : ""}
+              <div class="a">${esc(x.after)}</div>
+              <div class="meta row">
+                ${x.added_skills.length ? chips(x.added_skills.map((s) => "+ " + s), "accent") : ""}
+                ${x.moved_from !== i ? `<span class="chip">moved #${x.moved_from + 1} → #${i + 1}</span>` : ""}
+                ${!x.changed && x.moved_from === i ? '<span class="small muted">unchanged</span>' : ""}
+              </div>
+            </div>`).join("")}
+        </div>`).join("")}
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h2 style="margin:0">Tailored resume</h2>
+        <div class="row">
+          <button class="btn" id="dl-html">Download HTML</button>
+          <button class="btn" id="dl-json">Download JSON</button>
+          <button class="btn" id="print">Print / Save PDF</button>
+        </div>
+      </div>
+      <iframe id="preview" title="Tailored resume preview"></iframe>
+    </div>`;
+
+  $("#preview").srcdoc = r.html;
+  const download = (name, text, type) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; a.click(); URL.revokeObjectURL(a.href);
+  };
+  $("#dl-html").onclick = () => download("resume-tailored.html", r.html, "text/html");
+  $("#dl-json").onclick = () => download("resume-tailored.json", JSON.stringify(r.resume, null, 2), "application/json");
+  $("#print").onclick = () => $("#preview").contentWindow.print();
+  $("#result").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ── jobs ──────────────────────────────────────────────────────────────────
+let jobsLoaded = false, jobOffset = 0, jobTotal = 0, jobTimer;
+const JOB_PAGE = 50;
+
+async function loadJobs() {
+  const q = encodeURIComponent($("#job-q").value.trim()), role = $("#job-role").value;
+  const d = await api(`/api/jobs?q=${q}&role=${role}&offset=${jobOffset}&limit=${JOB_PAGE}`);
+  if (!jobsLoaded) {
+    Object.entries(d.roles).forEach(([r, n]) => $("#job-role").insertAdjacentHTML("beforeend", `<option value="${esc(r)}">${esc(r)} (${n})</option>`));
+    jobsLoaded = true;
+  }
+  jobTotal = d.total;
+  $("#job-count").textContent = d.total ? `${d.total} jobs. Click one to tailor your resume to it.` : "No jobs found. Run the pipeline's collect stage first.";
+  $("#job-rows").innerHTML = d.items.map((j) => `
+    <tr class="click" data-id="${esc(j.id)}">
+      <td>${esc(j.title)}${j.company ? `<div class="small muted">${esc(j.company)}</div>` : ""}</td>
+      <td><span class="chip">${esc(j.role)}</span></td>
+      <td class="small muted">${esc(j.source)}</td>
+      <td>${chips(j.skills)}</td>
+    </tr>`).join("");
+  document.querySelectorAll("#job-rows tr").forEach((tr) => tr.onclick = async () => {
+    setJob(await api(`/api/jobs/${tr.dataset.id}`));
+    show("tailor");
+    $("#run").click();
+  });
+  $("#job-page").textContent = d.total ? `${jobOffset + 1}–${Math.min(jobOffset + JOB_PAGE, d.total)} of ${d.total}` : "";
+  $("#job-prev").disabled = jobOffset === 0;
+  $("#job-next").disabled = jobOffset + JOB_PAGE >= d.total;
+}
+$("#job-q").oninput = () => { clearTimeout(jobTimer); jobTimer = setTimeout(() => { jobOffset = 0; loadJobs(); }, 250); };
+$("#job-role").onchange = () => { jobOffset = 0; loadJobs(); };
+$("#job-prev").onclick = () => { jobOffset = Math.max(0, jobOffset - JOB_PAGE); loadJobs(); };
+$("#job-next").onclick = () => { jobOffset += JOB_PAGE; loadJobs(); };
+
+// ── training data ─────────────────────────────────────────────────────────
+let sKind = "clean", sOffset = 0;
+const S_PAGE = 5;
+
+function bars(obj) {
+  const max = Math.max(1, ...Object.values(obj));
+  return `<div class="bars">${Object.entries(obj).map(([k, v]) => `
+    <div class="line"><span>${esc(k)}</span><div class="bar"><i style="width:${(v / max) * 100}%"></i></div><span class="small muted">${v}</span></div>`).join("")}</div>`;
+}
+
+async function loadData() {
+  const d = await api("/api/pipeline");
+  const c = d.counts;
+  const stat = (label, v, sub = "") => `<div class="card stat"><div class="muted small">${label}</div><div class="num">${v ?? "–"}</div><div class="small muted">${sub}</div></div>`;
+  $("#data-stats").innerHTML = `
+    <div class="stats">
+      ${stat("Job descriptions", c.jds, "collected")}
+      ${stat("Seed entries", c.seeds, Object.entries(d.seed_sources).map(([k, v]) => `${v} ${k}`).join(", "))}
+      ${stat("Generated", c.raw, Object.keys(d.teachers).join(", "))}
+      ${stat("Passed filter", c.clean, d.clean_rate != null ? `${pct(d.clean_rate)} pass rate` : "")}
+      ${stat("Rejected", c.rejected, d.repaired ? `${d.repaired} needed a repair retry` : "")}
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:16px">
+      <div class="card"><h2>Jobs by role</h2>${bars(d.jd_roles)}</div>
+      <div class="card"><h2>Jobs by source</h2>${bars(d.jd_sources)}</div>
+      <div class="card"><h2>Why examples were rejected</h2>${Object.keys(d.reject_reasons).length ? bars(d.reject_reasons) : '<span class="muted small">Nothing rejected yet.</span>'}</div>
+    </div>
+    <p class="small muted">Reading <code>${esc(d.dir)}</code>. Training on this data comes next. No model has been trained yet.</p>`;
+  loadSamples();
+}
+
+async function loadSamples() {
+  document.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("primary", b.dataset.kind === sKind));
+  document.querySelectorAll("[data-kind]").forEach((b) => { b.style.width = "auto"; b.style.marginTop = "0"; b.style.padding = "7px 12px"; });
+  const d = await api(`/api/pipeline/samples?kind=${sKind}&offset=${sOffset}&limit=${S_PAGE}`);
+  $("#samples").innerHTML = d.items.length ? d.items.map((s) => `
+    <div class="card" style="margin-bottom:12px;background:#fcfcfd">
+      <div><b>${esc(s.job_title)}</b> ${s.attempts > 1 ? '<span class="chip warn">repaired</span>' : ""}</div>
+      <div class="row small muted" style="margin:6px 0">Job wants: ${chips(s.wanted)}</div>
+      ${s.reasons.length ? `<div class="err small">${s.reasons.map(esc).join("<br>")}</div>` : ""}
+      ${s.bullets.map((x) => `
+        <div class="bullet ${x.before === x.after ? "same" : ""}">
+          ${x.before !== x.after ? `<div class="b">${esc(x.before)}</div>` : ""}
+          <div class="a">${esc(x.after ?? "(missing)")}</div>
+          <div class="meta small muted">may mention: ${esc(x.may_mention.join(", ") || "nothing")}</div>
+        </div>`).join("")}
+    </div>`).join("") : `<div class="empty">No ${sKind} examples yet. Run <code>generate</code> and <code>filter</code>.</div>`;
+  $("#s-page").textContent = d.total ? `${sOffset + 1}–${Math.min(sOffset + S_PAGE, d.total)} of ${d.total}` : "";
+  $("#s-prev").disabled = sOffset === 0;
+  $("#s-next").disabled = sOffset + S_PAGE >= d.total;
+}
+document.querySelectorAll("[data-kind]").forEach((b) => b.onclick = () => { sKind = b.dataset.kind; sOffset = 0; loadSamples(); });
+$("#s-prev").onclick = () => { sOffset = Math.max(0, sOffset - S_PAGE); loadSamples(); };
+$("#s-next").onclick = () => { sOffset += S_PAGE; loadSamples(); };
+
+init().catch((e) => { $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

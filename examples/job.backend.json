@@ -1,0 +1,6 @@
+{
+  "title": "Backend Engineer - Node.js",
+  "company": "Example Co",
+  "tags": ["Node.js", "MongoDB"],
+  "description": "Requirements\n- 2+ years building REST APIs with Node.js and Express\n- MongoDB and Redis\n- Docker and CI/CD pipelines\n- Experience with microservices and Kafka is a plus\n\nGood to have\n- AWS\n- PostgreSQL"
+}

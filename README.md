@@ -59,9 +59,8 @@ Tailoring only **chooses and orders** what you wrote. It never writes. So:
 
 1. **Tier 0: done.** Structured resume, skill extraction, ATS score,
    variant-based tailoring, guard, HTML/text output, CLI + API.
-2. **Data pipeline.** Job descriptions from Outreach/jobleads → generate
-   tailored rewrites with a large *open-licence* model → filter with
-   `guard.check(..., allow_rephrase=True)` → spot-check by hand. Target: 500–2,000 pairs.
+2. **Data pipeline: built** (see below). 1,688 job descriptions collected, local
+   teacher (Ollama qwen3:8b) working. Next: overnight run of about 300 seeds and about 1,200 rewrites.
 3. **Fine-tune.** 3–4B instruct model, LoRA via Unsloth on free Kaggle/Colab
    GPU. Output = JSON edits (rephrased bullets) on top of Tier 0's output, not a
    whole resume.
@@ -72,6 +71,67 @@ Tailoring only **chooses and orders** what you wrote. It never writes. So:
    `User.apps`, plus a service token on this API.
 6. **PDF.** Server-side PDF rendering for email attachments.
 
+## Dataset pipeline (`resume_tailor/pipeline/`)
+
+The model being trained learns one narrow task. Given a job title, the job's
+wanted skills and one entry's bullets (each with the skills it is allowed to
+name), it rewrites those bullets to surface the relevant skills without
+inventing anything. The prompt lives in `pipeline/prompt.py`, shared by data
+generation, training and inference. If you change it, regenerate the data.
+
+```bash
+P=".venv/bin/python -m resume_tailor.pipeline"     # files go to datasets/ (gitignored)
+
+$P collect --linkedin ../../linkdin-post/data/leads.json \
+           --naukri <backup>/naukrijobs.jsonl --ats <backup>/jobpostings.jsonl --fetch
+$P seed --resume my/resume.json            # your real entries
+$P seed --synthetic 300                    # fictional engineers, via the teacher
+$P pair --per-seed 4                       # each entry x 4 jobs (75% same role)
+$P generate --rpm 25                       # resumable; Ctrl-C and rerun any time
+$P filter                                  # automatic checks -> clean.jsonl / rejected.jsonl
+$P review --n 30                           # read a sample yourself, drop bad ones
+$P export                                  # export/train|val|test.jsonl, chat format
+$P stats
+```
+
+**Teacher model.** Set up locally: Ollama runs as a Homebrew service with
+`qwen3:8b` (Apache-2.0, about 5 GB, runs on the M2's GPU).
+
+```bash
+export TEACHER_BASE_URL=http://localhost:11434 TEACHER_MODEL=qwen3:8b
+```
+
+Port 11434 automatically uses Ollama's native API with thinking turned off and
+JSON output forced: about 7–15 s a call, versus about 80 s through its
+OpenAI-compatible endpoint. Hosted alternative: any OpenAI-compatible URL plus
+`TEACHER_API_KEY` (and `TEACHER_NO_THINK=1` for reasoning models).
+`TEACHER_MODEL=stub` runs everything offline for testing (not training data).
+
+**Repair.** When a reply fails `validate()`, `generate` sends it back once with
+the exact reasons (`--repairs 1`). Only the final reply is kept. On qwen3:8b
+this took the pass rate from about 38% to about 62%.
+
+Ollama service: `brew services stop ollama` / `start ollama`. It unloads the
+model after 5 idle minutes, so it doesn't hold memory while unused.
+
+Choose a model whose **licence allows training on its outputs**. Apache-2.0
+open-weight models are the safe choice. Don't use Gemini, OpenAI or Claude
+outputs: their terms restrict training other models on them. Running a model
+locally with Ollama on the Mac has no rate limits; free hosted tiers are faster
+but rate-limited (use `--rpm`).
+
+The teacher is sent only job titles, skill lists and bullets: never the raw
+job posts, never anyone's contact details.
+
+**What `filter` rejects** (`pipeline/validate.py`): bad JSON, wrong bullet
+count, naming a skill outside the bullet's allowed list, any changed, added or
+dropped number, more than 220 chars, first person, surfacing fewer wanted skills
+than before, or returning the input unchanged when it could have improved it.
+Expect to lose 10–30% of real teacher output. That's the point.
+
+**Split.** Train, val and test are split by *seed*, so no entry seen in
+training shows up in evaluation.
+
 ## Outreach contract
 
 ```
@@ -81,5 +141,3 @@ POST /tailor
 → { "resume", "role", "before": ScoreReport, "after": ScoreReport, "changes": [..], "html"? }
 422 { "detail": { "guard": [violations] } }   // never from Tier 0
 ```
-# resume_tailor
-# resume_tailor
