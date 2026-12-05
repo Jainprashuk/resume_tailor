@@ -61,9 +61,16 @@ Tailoring only **chooses and orders** what you wrote. It never writes. So:
    variant-based tailoring, guard, HTML/text output, CLI + API.
 2. **Data pipeline: built** (see below). 1,688 job descriptions collected, local
    teacher (Ollama qwen3:8b) working. Next: overnight run of about 300 seeds and about 1,200 rewrites.
-3. **Fine-tune.** 3–4B instruct model, LoRA via Unsloth on free Kaggle/Colab
-   GPU. Output = JSON edits (rephrased bullets) on top of Tier 0's output, not a
-   whole resume.
+3. **Fine-tune: notebook ready.** [`notebooks/finetune_kaggle.ipynb`](notebooks/finetune_kaggle.ipynb):
+   Qwen3-4B + LoRA (Unsloth, 4-bit) on a free Kaggle T4. It scores the model before
+   and after with the pipeline's own rules, then exports GGUF plus an Ollama Modelfile.
+   ```bash
+   p export && p bundle        # -> datasets/kaggle_upload.zip, upload as a PRIVATE Kaggle dataset
+   # ...train on Kaggle, download resume-tailor-gguf.zip...
+   ollama create resume-tailor -f Modelfile
+   p eval --model resume-tailor --limit 60          # your model
+   p eval --model qwen3:8b --think-off --limit 60   # the teacher, for comparison
+   ```
 4. **Serve.** GGUF Q4 on the Oracle ARM VM via llama.cpp/Ollama, behind a
    queue (bulk apply doesn't need instant answers). Guard runs on every output.
 5. **Outreach.** Call `POST /tailor` per approved job. Store the resume as

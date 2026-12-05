@@ -95,18 +95,19 @@ class OllamaTeacher:
     spends ~10x the time), and `format: json` guarantees parseable output."""
 
     def __init__(self, base_url: str, model: str, temperature: float = 0.4,
-                 timeout: float = 300.0, retries: int = 2):
+                 timeout: float = 300.0, retries: int = 2, think: bool | None = False):
         self.url = re.sub(r"/v1/?$", "", base_url.rstrip("/")) + "/api/chat"
         self.name = model
         self.temperature = temperature
         self.timeout = timeout
         self.retries = retries
+        self.think = think  # None: leave unset, for models without a thinking mode
 
     def complete(self, system: str, user: str, temperature: float | None = None) -> str:
         data = _post_json(self.url, {
             "model": self.name,
             "stream": False,
-            "think": False,
+            **({} if self.think is None else {"think": self.think}),
             "format": "json",
             "options": {"temperature": self.temperature if temperature is None else temperature},
             "messages": [{"role": "system", "content": system},

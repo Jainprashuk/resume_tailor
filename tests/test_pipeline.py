@@ -134,3 +134,65 @@ def test_revert_cosmetic_restores_reworded_bullets():
 
     out = revert_cosmetic(TASK, [GOOD[0], "Coached 2 junior developers."])
     assert out == GOOD and validate(TASK, out) == []
+
+
+def _stub_export(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEACHER_MODEL", "stub")
+    jd = {"id": "jd_1", "source": "t", "title": "Frontend Developer", "company": "", "description": "",
+          "tags": [], "role": "frontend", "skills": {"React": 3.0, "TypeScript": 1.5, "Jest": 1.0}}
+    (tmp_path / "jds.jsonl").write_text(json.dumps(jd) + "\n")
+    d = ["--dir", str(tmp_path)]
+    for cmd in (["seed", "--resume", str(EX / "resume.example.json"), "--synthetic", "6"],
+                ["pair", "--per-seed", "1"], ["generate"], ["filter"], ["export"]):
+        assert main(d + cmd) == 0
+    return d
+
+
+def test_evaluate_scores_teacher_answers_as_passing(tmp_path, monkeypatch):
+    from resume_tailor.pipeline.evaluate import evaluate
+
+    _stub_export(tmp_path, monkeypatch)
+    rows = [json.loads(x) for n in ("train", "val", "test")
+            for x in (tmp_path / "export" / f"{n}.jsonl").read_text().splitlines()]
+    answers = {r["messages"][1]["content"]: r["messages"][2]["content"] for r in rows}
+
+    perfect = evaluate(rows, lambda m: answers[m[1]["content"]])     # replays the teacher
+    assert perfect["pass_rate"] == 1.0 and perfect["json_ok"] == 1.0
+    assert perfect["surfaced_per_example"] == perfect["teacher_surfaced_per_example"]
+
+    garbage = evaluate(rows, lambda m: "sorry, I can't help")
+    assert garbage["pass_rate"] == 0.0 and garbage["json_ok"] == 0.0
+
+
+def test_bundle_is_self_contained(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    import zipfile
+
+    d = _stub_export(tmp_path, monkeypatch)
+    assert main(d + ["bundle"]) == 0
+    with zipfile.ZipFile(tmp_path / "kaggle_upload.zip") as z:
+        names = z.namelist()
+        z.extractall(tmp_path / "unzipped")
+    assert "data/train.jsonl" in names and "code/resume_tailor/data/skills.json" in names
+    assert not any("__pycache__" in n or "/web/" in n for n in names)
+
+    # The notebook's import path: only the bundle's code dir on sys.path.
+    code = tmp_path / "unzipped" / "code"
+    probe = ("import sys; sys.path.insert(0, sys.argv[1]); "
+             "from resume_tailor.pipeline.evaluate import evaluate; "
+             "import resume_tailor; print(resume_tailor.__file__)")
+    out = subprocess.run([sys.executable, "-I", "-c", probe, str(code)],
+                         capture_output=True, text=True, check=True).stdout
+    assert str(code) in out
+
+
+def test_notebook_cells_parse():
+    import ast
+
+    nb = json.loads((Path(__file__).parent.parent / "notebooks" / "finetune_kaggle.ipynb").read_text())
+    for c in nb["cells"]:
+        if c["cell_type"] == "code":
+            src = "\n".join(l for l in "".join(c["source"]).splitlines()
+                            if not l.lstrip().startswith(("%", "!")))
+            ast.parse(src)
