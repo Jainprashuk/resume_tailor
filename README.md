@@ -18,7 +18,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[api,dev]'
 # a job pasted as plain text
 .venv/bin/python -m resume_tailor tailor my/resume.json jd.txt --title "Frontend Developer"
 
-# HTTP API
+# web UI + HTTP API -> open http://localhost:8090
 .venv/bin/uvicorn resume_tailor.api:app --port 8090
 
 .venv/bin/python -m pytest -q
