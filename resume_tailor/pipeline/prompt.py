@@ -52,10 +52,30 @@ def build_task(job_title: str, profile: JobProfile, bullets: list[Bullet],
 
 
 def user_message(task: dict) -> str:
-    return json.dumps(
-        {k: task[k] for k in ("job_title", "wanted", "bullets")},
-        ensure_ascii=False,
-    )
+    """What the student sees, in training and at inference."""
+    return json.dumps({
+        "job_title": task["job_title"],
+        "wanted": task["wanted"],
+        "bullets": [{"text": b["text"], "may_mention": b["may_mention"]} for b in task["bullets"]],
+    }, ensure_ascii=False)
+
+
+# The teacher also gets each bullet's "full" sentence (where its technologies
+# were really used), when the seed has one. It is never part of a training
+# example: the student must learn to place skills without it.
+TEACHER_SYSTEM = SYSTEM + """
+
+Some bullets include "reference": the original sentence showing where each technology was really used. Use it to place skills naturally, but still add only skills that are in "wanted", and keep the bullet's facts and numbers."""
+
+
+def teacher_message(task: dict) -> str:
+    return json.dumps({
+        "job_title": task["job_title"],
+        "wanted": task["wanted"],
+        "bullets": [{"text": b["text"], "may_mention": b["may_mention"],
+                     **({"reference": b["reference"]} if b.get("reference") else {})}
+                    for b in task["bullets"]],
+    }, ensure_ascii=False)
 
 
 def assistant_message(bullets: list[str]) -> str:

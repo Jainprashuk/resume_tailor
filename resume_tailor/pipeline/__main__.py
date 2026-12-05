@@ -83,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 for r in S.synthetic(teacher, a.synthetic, seed=len(rows) + 7):
                     rows[r["id"]] = r
+                    T.write_jsonl(f["seeds"], rows.values())  # saved as made: a crash keeps them
             except TeacherError as e:
                 print(f"stopped: {e}", file=sys.stderr)
         T.write_jsonl(f["seeds"], rows.values())

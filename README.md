@@ -80,18 +80,18 @@ inventing anything. The prompt lives in `pipeline/prompt.py`, shared by data
 generation, training and inference. If you change it, regenerate the data.
 
 ```bash
-P=".venv/bin/python -m resume_tailor.pipeline"     # files go to datasets/ (gitignored)
+p() { .venv/bin/python -m resume_tailor.pipeline "$@"; }   # works in zsh and bash; files go to datasets/
 
-$P collect --linkedin ../../linkdin-post/data/leads.json \
+p collect --linkedin ../../linkdin-post/data/leads.json \
            --naukri <backup>/naukrijobs.jsonl --ats <backup>/jobpostings.jsonl --fetch
-$P seed --resume my/resume.json            # your real entries
-$P seed --synthetic 300                    # fictional engineers, via the teacher
-$P pair --per-seed 4                       # each entry x 4 jobs (75% same role)
-$P generate --rpm 25                       # resumable; Ctrl-C and rerun any time
-$P filter                                  # automatic checks -> clean.jsonl / rejected.jsonl
-$P review --n 30                           # read a sample yourself, drop bad ones
-$P export                                  # export/train|val|test.jsonl, chat format
-$P stats
+p seed --resume my/resume.json            # your real entries
+p seed --synthetic 300                    # fictional engineers, via the teacher
+p pair --per-seed 4                       # each entry x 4 jobs (75% same role)
+p generate --rpm 25                       # resumable; Ctrl-C and rerun any time
+p filter                                  # automatic checks -> clean.jsonl / rejected.jsonl
+p review --n 30                           # read a sample yourself, drop bad ones
+p export                                  # export/train|val|test.jsonl, chat format
+p stats
 ```
 
 **Teacher model.** Set up locally: Ollama runs as a Homebrew service with

@@ -20,10 +20,11 @@ from pathlib import Path
 
 from ..jd import JobProfile, detect_role
 from ..skills import default
-from .prompt import SYSTEM, assistant_message, build_task, parse_reply, user_message
+from .prompt import (SYSTEM, TEACHER_SYSTEM, assistant_message, build_task, parse_reply,
+                     teacher_message, user_message)
 from .seeds import as_bullets
 from .teacher import Teacher, TeacherError
-from .validate import validate
+from .validate import revert_cosmetic, validate
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -73,7 +74,11 @@ def pair(seeds: list[dict], jds: list[dict], per_seed: int = 4, same_role: float
 
 def make_task(seed: dict, jd: dict) -> dict:
     profile = JobProfile(role=jd["role"], skills=jd["skills"])
-    return build_task(jd["title"], profile, as_bullets(seed), default())
+    task = build_task(jd["title"], profile, as_bullets(seed), default())
+    for tb, sb in zip(task["bullets"], seed["bullets"]):
+        if sb.get("full"):
+            tb["reference"] = sb["full"]
+    return task
 
 
 # ── generate ─────────────────────────────────────────────────────────────────
@@ -82,7 +87,7 @@ def repair_message(task: dict, reply: str, reasons: list[str]) -> str:
     """Ask the teacher to fix exactly what validate() rejected. Only the final
     reply is stored, so training data never shows the broken attempt."""
     problems = "\n".join(f"- {r}" for r in reasons)
-    return (f"{user_message(task)}\n\nYour previous answer:\n{reply.strip()}\n\n"
+    return (f"{teacher_message(task)}\n\nYour previous answer:\n{reply.strip()}\n\n"
             f"It broke these rules (bullets are numbered from 1):\n{problems}\n\n"
             "Fix only those problems. Keep every number from the input bullet. "
             "Reply with JSON only.")
@@ -105,13 +110,13 @@ def generate(pairs: list[dict], seeds: dict[str, dict], jds: dict[str, dict], te
             t0 = time.monotonic()
             task = make_task(seeds[p["seed_id"]], jds[p["jd_id"]])
             try:
-                reply = teacher.complete(SYSTEM, user_message(task))
+                reply = teacher.complete(TEACHER_SYSTEM, teacher_message(task))
                 attempts = 1
                 for _ in range(repairs):
-                    reasons = validate(task, parse_reply(reply), tax)
+                    reasons = validate(task, revert_cosmetic(task, parse_reply(reply), tax), tax)
                     if not reasons:
                         break
-                    reply = teacher.complete(SYSTEM, repair_message(task, reply, reasons))
+                    reply = teacher.complete(TEACHER_SYSTEM, repair_message(task, reply, reasons))
                     attempts += 1
             except TeacherError as e:
                 log(f"  stopped at {i}: {e}")
@@ -138,7 +143,7 @@ def filter_raw(raw_path: Path, clean_path: Path, rejected_path: Path) -> Counter
     clean, rejected = [], []
     stats: Counter = Counter()
     for r in read_jsonl(raw_path):
-        out = parse_reply(r["reply"])
+        out = revert_cosmetic(r["task"], parse_reply(r["reply"]), tax)
         reasons = validate(r["task"], out, tax)
         if reasons:
             rejected.append({**r, "reasons": reasons})

@@ -218,7 +218,8 @@ def samples(kind: str = "clean", offset: int = 0, limit: int = 10) -> dict:
             "job_title": r["task"]["job_title"],
             "wanted": r["task"]["wanted"],
             "bullets": [{"before": b["text"], "after": out[i] if i < len(out) else None,
-                         "may_mention": b["may_mention"]} for i, b in enumerate(r["task"]["bullets"])],
+                         "may_mention": b["may_mention"], "reference": b.get("reference")}
+                        for i, b in enumerate(r["task"]["bullets"])],
             "reasons": r.get("reasons", []),
             "attempts": r.get("attempts", 1),
         })

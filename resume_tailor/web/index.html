@@ -391,6 +391,7 @@ async function loadSamples() {
           ${x.before !== x.after ? `<div class="b">${esc(x.before)}</div>` : ""}
           <div class="a">${esc(x.after ?? "(missing)")}</div>
           <div class="meta small muted">may mention: ${esc(x.may_mention.join(", ") || "nothing")}</div>
+          ${x.reference ? `<div class="meta small muted">teacher hint (not in training data): ${esc(x.reference)}</div>` : ""}
         </div>`).join("")}
     </div>`).join("") : `<div class="empty">No ${sKind} examples yet. Run <code>generate</code> and <code>filter</code>.</div>`;
   $("#s-page").textContent = d.total ? `${sOffset + 1}–${Math.min(sOffset + S_PAGE, d.total)} of ${d.total}` : "";

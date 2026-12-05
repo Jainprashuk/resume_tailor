@@ -88,3 +88,49 @@ def test_end_to_end_with_stub(tmp_path, monkeypatch):
     roles = [m["role"] for m in rows[0]["messages"]]
     assert roles == ["system", "user", "assistant"]
     assert parse_reply(rows[0]["messages"][2]["content"])
+
+
+def test_rewording_without_new_skill_rejected():
+    out = [GOOD[0], "Coached 2 junior developers."]
+    assert any("rewords without adding" in r for r in validate(TASK, out))
+
+
+def test_seed_mask_and_restore_rules():
+    from resume_tailor.pipeline.seeds import _parse_seed
+
+    p = {"stack": ["React", "Redis", "Node.js"]}
+
+    def parse(*bullets):
+        return _parse_seed(json.dumps({"title": "Engineer", "bullets": [
+            {"full": f, "plain": pl} for f, pl in bullets]}), p)
+
+    ok = ("Cut API latency by 40% with Redis caching in Node.js.", "Cut API latency by 40% with caching.")
+    good = ("Built the cart page in React for 20k users.", "Built the cart page for 20k users.")
+    seed = parse(ok, good)
+    assert set(seed["bullets"][0]["tags"]) == {"Redis", "Node.js"}
+    assert seed["bullets"][0]["text"] == ok[1] and seed["bullets"][0]["full"] == ok[0]
+
+    bad = [
+        ("Built the cart page for 20k users.", "Built the cart page for 20k users."),          # no tech to restore
+        ("Built the cart page in Angular for 20k users.", "Built the cart page for 20k users."),  # off-stack tech
+        ("Built the cart page in React for 20k users.", "Built the React cart page for 20k users."),  # mask leaked
+        ("Built the cart page in React for 20k users.", "Built the cart page for 25k users."),  # facts differ
+    ]
+    for b in bad:
+        s = parse(ok, good, b)
+        assert len(s["bullets"]) == 2, b
+
+
+def test_reference_reaches_teacher_not_student():
+    from resume_tailor.pipeline.prompt import teacher_message, user_message
+
+    task = {**TASK, "bullets": [{**TASK["bullets"][0], "reference": "Built it with React."}, TASK["bullets"][1]]}
+    assert "reference" in teacher_message(task)
+    assert "reference" not in user_message(task)
+
+
+def test_revert_cosmetic_restores_reworded_bullets():
+    from resume_tailor.pipeline.validate import revert_cosmetic
+
+    out = revert_cosmetic(TASK, [GOOD[0], "Coached 2 junior developers."])
+    assert out == GOOD and validate(TASK, out) == []

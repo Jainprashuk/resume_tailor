@@ -125,12 +125,16 @@ class StubTeacher:
         if "persona" in data:
             p = data["persona"]
             stack = p["stack"][:3]
+            a, b = p["stack"][0], p["stack"][1]
             return json.dumps({
                 "title": f"{p['seniority']} {p['role'].title()} Engineer",
                 "bullets": [
-                    {"text": "Rebuilt the checkout flow, lifting conversion by 12%.", "tags": stack[:2]},
-                    {"text": "Cut page load time from 3.1s to 1.4s across 40 screens.", "tags": stack[1:3]},
-                    {"text": "Mentored 2 junior developers through their first releases.", "tags": []},
+                    {"full": f"Rebuilt the checkout flow with {a}, lifting conversion by 12%.",
+                     "plain": "Rebuilt the checkout flow, lifting conversion by 12%."},
+                    {"full": f"Cut page load time from 3.1s to 1.4s across 40 screens using {b}.",
+                     "plain": "Cut page load time from 3.1s to 1.4s across 40 screens."},
+                    {"full": "Mentored 2 junior developers through their first releases.",
+                     "plain": "Mentored 2 junior developers through their first releases."},
                 ],
             })
         wanted = data["wanted"]

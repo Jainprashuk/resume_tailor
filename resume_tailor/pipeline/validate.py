@@ -46,6 +46,10 @@ def validate(task: dict, out: list[str] | None, tax: Taxonomy | None = None) -> 
         unwanted = (found & allowed) - set(tax.find(b["text"])) - wanted
         if unwanted:
             reasons.append(f"#{i} adds skills the job didn't ask for: {sorted(unwanted)}")
+        # A rewrite earns its change by surfacing a skill. Rewording alone
+        # ("Improved" -> "Optimized") teaches the student nothing but drift.
+        if not (found - set(tax.find(b["text"]))) and new.strip() != b["text"].strip():
+            reasons.append(f"#{i} rewords without adding a skill; return it unchanged")
         if numbers(new) != numbers(b["text"]):
             reasons.append(f"#{i} changed numbers: {sorted(numbers(b['text']))} -> {sorted(numbers(new))}")
         if len(new) > MAX_CHARS:
@@ -63,3 +67,17 @@ def validate(task: dict, out: list[str] | None, tax: Taxonomy | None = None) -> 
     if possible and after == before and out == [b["text"] for b in src]:
         reasons.append("returned the input unchanged although wanted skills could be surfaced")
     return reasons
+
+
+def revert_cosmetic(task: dict, out: list[str] | None, tax: Taxonomy | None = None) -> list[str] | None:
+    """Put back the original text of any bullet that was reworded without
+    surfacing a new skill. Rule 6 says exactly what that bullet should have
+    been, so code can apply it instead of discarding the whole example."""
+    if out is None or len(out) != len(task["bullets"]):
+        return out
+    tax = tax or default()
+    fixed = []
+    for b, new in zip(task["bullets"], out):
+        added = set(tax.find(new)) - set(tax.find(b["text"]))
+        fixed.append(new if added else b["text"])
+    return fixed

@@ -7,9 +7,12 @@ skills it really used (tags). Two sources:
   - synthetic personas from the teacher: fictional engineers across roles,
     seniorities and domains, for volume and variety. No real person.
 
-Synthetic bullets are written outcome-first and name no technology, with the
-technologies in tags. That is deliberate: it is exactly the gap the model is
-learning to close (surface the relevant tagged skills for a given job).
+Synthetic seeds use mask-and-restore. The teacher writes each bullet twice:
+"full", naming the technologies exactly where they were used, and "plain",
+the same sentence with them removed. Our code -- not the teacher -- derives
+the tags from what "full" names, so a tag always belongs to what its bullet
+describes. The student sees only "plain" + tags and learns to restore the
+technologies a job wants; "full" is kept as a hint for the teacher.
 """
 
 from __future__ import annotations
@@ -74,14 +77,16 @@ FOCUS = ["shipping a customer-facing feature", "performance", "reliability and i
 
 SEED_SYSTEM = """You invent realistic, fictional resume entries for software engineers.
 
-Given a persona, write ONE job entry: a job title and 3-5 bullets.
-- Each bullet: one sentence, past-tense verb first, a concrete outcome with a plausible number, under 180 characters.
-- Do NOT name any technology, language, framework or tool in the text. Describe the work and its outcome in plain words ("the checkout page", "the payments API", "the release pipeline").
-- Put the 1-3 technologies the work really used in that bullet's "tags", chosen only from the persona's stack.
+Given a persona, write ONE job entry: a job title and 3-5 bullets. Write each bullet twice:
+- "full": one sentence, past-tense verb first, a concrete outcome with a plausible number, under 180 characters. Name 1-3 technologies from the persona's stack exactly where the work really used them (e.g. "Cut API latency by 40% by adding Redis caching to the Node.js order service").
+- "plain": the SAME sentence with every technology name removed and the wording minimally adjusted so it still reads naturally (e.g. "Cut API latency by 40% by adding caching to the order service"). Same facts, same numbers, no technology names at all.
+
+Also:
 - Cover the persona's "focus" areas. Vary the numbers and the kind of outcome (%, time, users, money, counts); don't reuse the same figure.
+- Only use technologies from the persona's stack, and only where they make technical sense.
 - No company names, no people's names.
 
-Reply with JSON only: {"title": "...", "bullets": [{"text": "...", "tags": ["..."]}]}"""
+Reply with JSON only: {"title": "...", "bullets": [{"full": "...", "plain": "..."}]}"""
 
 
 def _id(*parts: str) -> str:
@@ -135,6 +140,8 @@ def synthetic(teacher: Teacher, n: int, seed: int = 7, log=print) -> Iterator[di
 
 
 def _parse_seed(reply: str, p: dict) -> dict | None:
+    from .validate import numbers
+
     start, end = reply.find("{"), reply.rfind("}")
     if start < 0:
         return None
@@ -145,17 +152,20 @@ def _parse_seed(reply: str, p: dict) -> dict | None:
     tax = default()
     bullets = []
     for b in data.get("bullets", []):
-        if not isinstance(b, dict) or not isinstance(b.get("text"), str):
+        if not isinstance(b, dict) or not all(isinstance(b.get(k), str) for k in ("full", "plain")):
             continue
-        # Tags must come from the persona's stack: anything else is the
-        # teacher improvising, and would teach the student to do the same.
-        tags = [t for t in _canonical_tags(b.get("tags", [])) if t in p["stack"]]
-        named = set(tax.find(b["text"]))
-        # Text naming a tech it didn't tag is the teacher improvising; text
-        # naming all its tags leaves nothing to surface. Both teach nothing.
-        if named - set(tags) or (tags and set(tags) <= named):
+        full, plain = b["full"].strip(), b["plain"].strip()
+        tags = list(tax.find(full))
+        # Each rule drops a bullet that would teach the wrong thing:
+        if not tags:                                  # nothing to restore
             continue
-        bullets.append({"text": b["text"].strip(), "tags": tags})
+        if set(tags) - set(p["stack"]):               # teacher improvised a tech
+            continue
+        if tax.find(plain):                           # masking left a tech behind
+            continue
+        if numbers(plain) != numbers(full):           # the two versions disagree on facts
+            continue
+        bullets.append({"text": plain, "tags": tags, "full": full})
     if len(bullets) < 2 or not isinstance(data.get("title"), str):
         return None
     return {"id": _id(json.dumps(p, sort_keys=True), bullets[0]["text"]), "source": "synthetic",
