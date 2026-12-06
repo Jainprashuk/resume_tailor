@@ -56,11 +56,13 @@ def validate(task: dict, out: list[str] | None, tax: Taxonomy | None = None) -> 
             reasons.append(f"#{i} introduces names that are not in the original: {invented}")
         if numbers(new) != numbers(b["text"]):
             reasons.append(f"#{i} changed numbers: {sorted(numbers(b['text']))} -> {sorted(numbers(new))}")
-        if len(new) > MAX_CHARS:
-            reasons.append(f"#{i} is {len(new)} chars (max {MAX_CHARS})")
+        # Judge only what the rewrite adds: a real resume's bullet may already be long.
+        limit = max(MAX_CHARS, len(b["text"]) + 40)
+        if len(new) > limit:
+            reasons.append(f"#{i} is {len(new)} chars (max {limit})")
         if len(new) < 20:
             reasons.append(f"#{i} is too short")
-        if _FIRST_PERSON.search(new):
+        if len(_FIRST_PERSON.findall(new)) > len(_FIRST_PERSON.findall(b["text"])):
             reasons.append(f"#{i} uses first person")
 
     before = _wanted_hits([b["text"] for b in src], wanted, tax)

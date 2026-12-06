@@ -50,6 +50,14 @@ def check(original: Resume, tailored: Resume, *, tax: Taxonomy | None = None,
         v.append("Education changed.")
     if tailored.certifications and not set(tailored.certifications) <= set(original.certifications):
         v.append("Certifications added.")
+    if tailored.sections != original.sections:
+        v.append("Other sections (achievements, awards...) changed.")
+    orig_meta = {p.name: (p.subtitle, p.date, p.meta, p.link) for p in original.projects}
+    for p in tailored.projects:
+        if p.name in orig_meta and (p.subtitle, p.date, p.meta, p.link) != orig_meta[p.name]:
+            v.append(f"Project details changed: {p.name!r}.")
+    if [e.org_line for e in tailored.experience] != [e.org_line for e in original.experience]:
+        v.append("Employer lines changed.")
 
     orig_roles = [(e.company, e.title, e.start, e.end) for e in original.experience]
     new_roles = [(e.company, e.title, e.start, e.end) for e in tailored.experience]

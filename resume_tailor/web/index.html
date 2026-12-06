@@ -89,6 +89,30 @@
   .rv-bullet .row { margin-top: 6px; }
   .rv-bullet input.add { width: 150px; padding: 3px 8px; font-size: 12px; }
   .warn-box { background: var(--warn-soft); color: var(--warn); padding: 10px 12px; border-radius: 8px; margin: 10px 0; font-size: 13px; }
+  .stepper { display: flex; gap: 0; list-style: none; margin: 0 0 18px; padding: 0; counter-reset: s; }
+  .stepper li { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px;
+                padding: 10px 12px; border-bottom: 3px solid var(--line); cursor: default; }
+  .stepper li b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+                  background: #eef0f3; color: var(--muted); flex: none; }
+  .stepper li.done { color: var(--ink); border-color: #b9c7f5; cursor: pointer; }
+  .stepper li.done b { background: var(--accent-soft); color: var(--accent); }
+  .stepper li.current { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .stepper li.current b { background: var(--accent); color: #fff; }
+  .step { display: none; } .step.on { display: block; max-width: 980px; margin: 0 auto; }
+  .card.nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; padding: 12px 16px; }
+  .btn.primary.inline, a.btn.primary.inline { width: auto; margin: 0; padding: 8px 16px; text-decoration: none; display: inline-block; }
+  a.btn { text-decoration: none; color: var(--ink); }
+  .btn.tiny { padding: 2px 8px; font-size: 11px; font-weight: 400; margin-left: 8px; }
+  .drop { display: block; border: 2px dashed #c5cad3; border-radius: 12px; padding: 48px 16px; text-align: center;
+          cursor: pointer; background: #fafbfc; font-weight: 400; margin: 0; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop.busy { opacity: .6; pointer-events: none; }
+  .drop-big { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+  .progress { height: 4px; background: #edf0f4; border-radius: 99px; overflow: hidden; margin-top: 14px; }
+  .progress i { display: block; height: 100%; width: 30%; background: var(--accent); border-radius: 99px; animation: slide 1.4s infinite ease-in-out; }
+  @keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  .bullet .keep { float: right; font-size: 12px; font-weight: 400; margin: 0; display: flex; gap: 4px; align-items: center; color: var(--muted); }
+  .bullet .keep input { width: auto; margin: 0; }
   .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
   @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } .scores { grid-template-columns: 1fr; } }
 </style>
@@ -106,22 +130,47 @@
 <main>
   <!-- ── Tailor ─────────────────────────────────────────────────────────── -->
   <section id="tailor" class="tab on">
-    <div class="grid cols">
-      <div class="card">
-        <h2>Input</h2>
-        <label>Resume</label>
-        <div class="row">
-          <button class="btn" id="upload-btn"><b>Upload PDF…</b></button>
-          <input type="file" id="upload" accept="application/pdf,.pdf" hidden>
-          <button class="btn" id="load-example">Example resume</button>
-          <button class="btn" id="load-mine">My resume (my/resume.json)</button>
-        </div>
-        <details>
-          <summary>Edit resume JSON</summary>
-          <textarea id="resume" class="code" rows="16" spellcheck="false"></textarea>
-        </details>
-        <div id="resume-name" class="small muted" style="margin-top:6px"></div>
+    <ol class="stepper" id="stepper">
+      <li data-step="1"><b>1</b><span>Upload</span></li>
+      <li data-step="2"><b>2</b><span>Check</span></li>
+      <li data-step="3"><b>3</b><span>Job</span></li>
+      <li data-step="4"><b>4</b><span>Review</span></li>
+      <li data-step="5"><b>5</b><span>Download</span></li>
+    </ol>
 
+    <!-- 1. Upload -->
+    <div class="step" id="step-1">
+      <div class="card">
+        <h2>Upload your resume</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="upload" accept="application/pdf,.pdf" hidden>
+          <div class="drop-big">Drop your resume PDF here</div>
+          <div class="muted">or click to choose a file · PDF exported from Word, Google Docs, LaTeX or Canva</div>
+        </label>
+        <div id="upload-status"></div>
+        <div class="row" style="margin-top:14px">
+          <span class="small muted">Or:</span>
+          <button class="btn" id="use-saved" hidden>Use my saved resume</button>
+          <button class="btn" id="use-example">Try the example resume</button>
+        </div>
+        <p class="small muted" style="margin-top:14px">Everything runs on this computer. Your resume is read by a local model and never leaves it.</p>
+      </div>
+    </div>
+
+    <!-- 2. Check -->
+    <div class="step" id="step-2">
+      <div id="review"></div>
+      <div class="card nav">
+        <button class="btn" data-back="1">← Back</button>
+        <label class="toggle" style="margin:0"><input type="checkbox" id="save-resume" checked> <span>Save for next time (my/resume.json)</span></label>
+        <button class="btn primary inline" id="to-job">Continue → Job</button>
+      </div>
+    </div>
+
+    <!-- 3. Job -->
+    <div class="step" id="step-3">
+      <div class="card">
+        <h2>Which job is it for?</h2>
         <label for="job-title">Job title</label>
         <input id="job-title" placeholder="Frontend Developer (React)">
         <label for="job-desc">Job description</label>
@@ -133,14 +182,44 @@
         </div>
         <label class="toggle"><input type="checkbox" id="use-model" disabled>
           <span><b>Model rewrite</b> <span id="model-status" class="small muted">checking…</span><br>
-          <span class="small muted">Your fine-tuned model rewords bullets to surface the job's skills. Every bullet is checked;
-          one that breaks a rule keeps your wording.</span></span></label>
-        <button class="btn primary" id="run">Tailor resume</button>
+          <span class="small muted">Your fine-tuned model rewords bullets to surface the job's skills, using only the tags you confirmed.
+          Every bullet is checked; one that breaks a rule keeps your wording.</span></span></label>
         <div id="tailor-err"></div>
       </div>
+      <div class="card nav">
+        <button class="btn" data-back="2">← Back</button>
+        <span></span>
+        <button class="btn primary inline" id="run">Tailor my resume →</button>
+      </div>
+    </div>
 
-      <div id="result">
-        <div class="card empty"><b>Upload your resume PDF</b> (or load the example), add a job, then click <b>Tailor resume</b>.</div>
+    <!-- 4. Review -->
+    <div class="step" id="step-4">
+      <div id="result"></div>
+      <div class="card nav">
+        <button class="btn" data-back="3">← Back</button>
+        <span class="small muted" id="revert-count"></span>
+        <button class="btn primary inline" id="to-download">Looks good → Download</button>
+      </div>
+    </div>
+
+    <!-- 5. Download -->
+    <div class="step" id="step-5">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">Your tailored resume</h2>
+          <div class="row">
+            <a class="btn primary inline" id="dl-pdf" download>Download PDF</a>
+            <button class="btn" id="dl-json">Download JSON</button>
+          </div>
+        </div>
+        <div id="pdf-status" class="small muted"></div>
+        <iframe id="preview" title="Tailored resume preview"></iframe>
+      </div>
+      <div class="card nav">
+        <button class="btn" data-back="4">← Back</button>
+        <button class="btn" id="start-over">Start over</button>
+        <button class="btn primary inline" id="another-job">Tailor for another job →</button>
       </div>
     </div>
   </section>
@@ -212,11 +291,144 @@ function show(tab) {
 document.querySelectorAll("nav button").forEach((b) => b.onclick = () => show(b.dataset.tab));
 document.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => show(b.dataset.goto));
 
-// ── tailor ────────────────────────────────────────────────────────────────
-function setResume(obj, label) {
-  $("#resume").value = JSON.stringify(obj, null, 2);
-  $("#resume-name").textContent = `Loaded: ${label} — ${obj.basics?.name ?? ""}`;
+// ── tailor: a 5-step flow ─────────────────────────────────────────────────
+const state = { resume: null, source: "", meta: null, result: null, reverted: new Set(), maxStep: 1, pdfUrl: null };
+
+function goto(n) {
+  state.maxStep = Math.max(state.maxStep, n);
+  document.querySelectorAll(".step").forEach((s) => s.classList.toggle("on", s.id === `step-${n}`));
+  document.querySelectorAll("#stepper li").forEach((li) => {
+    const k = +li.dataset.step;
+    li.className = k === n ? "current" : k <= state.maxStep ? "done" : "";
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
+document.querySelectorAll("#stepper li").forEach((li) => li.onclick = () => {
+  const k = +li.dataset.step;
+  if (k <= state.maxStep && (k < 2 || state.resume) && (k < 4 || state.result)) goto(k);
+});
+document.querySelectorAll("[data-back]").forEach((b) => b.onclick = () => goto(+b.dataset.back));
+const err = (where, msg) => { $(where).innerHTML = msg ? `<div class="err">${esc(msg)}</div>` : ""; };
+
+// 1 · Upload
+async function loadResume(resume, source, meta) {
+  state.resume = resume; state.source = source; state.result = null; state.maxStep = 2;
+  state.meta = meta || await api("/api/suggest", { resume });
+  renderReview();
+  goto(2);
+}
+$("#upload").onchange = () => { const f = $("#upload").files[0]; $("#upload").value = ""; if (f) uploadPdf(f); };
+const drop = $("#drop");
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) uploadPdf(f); });
+
+async function uploadPdf(f) {
+  err("#upload-status");
+  if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") return err("#upload-status", "Please choose a PDF file.");
+  drop.classList.add("busy");
+  let secs = 0;
+  const tick = setInterval(() => { secs++; $("#upload-status").innerHTML =
+    `<div class="progress"><i></i></div><div class="small muted">Reading <b>${esc(f.name)}</b> with your local model… ${secs}s
+     (usually 1–2 minutes, once per resume). It copies your text exactly and checks every line against the PDF.</div>`; }, 1000);
+  try {
+    const r = await fetch("/parse", { method: "POST", headers: { "Content-Type": "application/pdf" }, body: f });
+    const j = await r.json();
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail));
+    clearInterval(tick); $("#upload-status").innerHTML = "";
+    await loadResume(j.resume, f.name, j);
+  } catch (e) { clearInterval(tick); err("#upload-status", e.message); }
+  finally { drop.classList.remove("busy"); }
+}
+$("#use-example").onclick = async () => loadResume((await api("/api/example")).resume, "example resume");
+$("#use-saved").onclick = async () => {
+  try { loadResume(await api("/api/my-resume"), "my/resume.json"); } catch (e) { err("#upload-status", e.message); }
+};
+
+// 2 · Check (tags decide what the model may say)
+function renderReview() {
+  const resume = state.resume, m = state.meta, report = m.report;
+  const entries = [
+    ...resume.experience.map((e, i) => ({ kind: "experience", i, title: `${e.title} — ${e.company}`, sub: [e.start, e.end].filter(Boolean).join(" – "), e })),
+    ...resume.projects.map((p, i) => ({ kind: "projects", i, title: p.name, sub: p.tags.length ? "Tech: " + p.tags.join(", ") : "", e: p })),
+  ];
+  const nBullets = entries.reduce((n, x) => n + x.e.bullets.length, 0);
+  const st = resume.style;
+  $("#review").innerHTML = `
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Check what was read</h2>
+        <span class="small muted">${esc(state.source)} · ${nBullets} bullets${report ? ` · read in ${report.seconds}s` : ""}</span>
+      </div>
+      ${st ? `<div class="small" style="margin-top:8px">✓ Your layout was captured (${esc(st.font === "lm" ? "LaTeX / Latin Modern" : st.font)},
+        ${Math.round(st.body_size * 10) / 10}pt, ${st.page_width > 600 ? "US Letter" : "A4"}, sections: ${esc(st.order.map((k) => st.labels[k] || k).join(" · "))}).
+        The tailored PDF is rebuilt in the same style.</div>` : ""}
+      ${report && report.dropped.length ? `<div class="warn-box"><b>Left out ${report.dropped.length} item(s) that didn't match your PDF word for word</b>
+        (the reader never adds text you didn't write):<ul class="plain">${report.dropped.map((d) => `<li>${esc(d.where)}: “${esc(d.text)}” <span class="muted">(${esc(d.reason)})</span></li>`).join("")}</ul></div>` : ""}
+      ${report && report.flagged.length ? `<div class="warn-box">${report.flagged.map(esc).join("<br>")}</div>` : ""}
+      ${report && report.missed?.length ? `<div class="warn-box"><b>Not captured: ${report.missed.length} line(s) from your PDF aren't in the resume below</b>
+        and won't be in the tailored PDF. Add them with “Edit the resume data” if you need them:<ul class="plain">${report.missed.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div>` : ""}
+      <div class="kv"><span>Name</span><span>${esc(resume.basics.name)} <span class="muted small">${esc([resume.basics.email, resume.basics.phone, resume.basics.location].filter(Boolean).join(" · "))}</span></span>
+        <span>Skills</span><span class="small">${resume.skills.map((g) => `<b>${esc(g.name)}:</b> ${esc(g.items.join(", "))}`).join("<br>") || '<span class="muted">none found</span>'}</span>
+        ${resume.sections?.length ? `<span>Also</span><span class="small">${resume.sections.map((s) => `${esc(s.title)} (${s.items.length})`).join(" · ")}</span>` : ""}
+        <span>Education</span><span class="small">${resume.education.map((e) => esc([e.degree, e.school].filter(Boolean).join(", "))).join("<br>") || '<span class="muted">none found</span>'}</span></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Confirm skills per bullet</h2>
+      <p class="small" style="margin:0 0 6px"><b>The model will only mention a skill that a bullet names</b> <span class="chip named">grey</span>
+        <b>or that you tagged</b> <span class="chip tag" style="cursor:default">blue</span>. Click a suggestion <span class="chip sugg" style="cursor:default">dashed</span>
+        only if that bullet really used it. Skip this and tailoring still works, with fewer skills surfaced.</p>
+      <datalist id="declared">${m.declared.map((d) => `<option value="${esc(d)}">`).join("")}</datalist>
+      ${entries.map((x) => `
+        <div class="diff-entry"><h3>${esc(x.title)} <span class="small muted" style="font-weight:400">${esc(x.sub)}</span>
+          ${x.e.bullets.length > 1 ? `<button class="btn tiny" data-all="${x.kind}.${x.i}">+ add a skill to every bullet</button>` : ""}</h3>
+          ${x.e.bullets.map((b, j) => {
+            const key = `${x.kind}.${x.i}.${j}`;
+            const named = m.named[key] || [];
+            const sugg = (m.suggestions[key] || []).filter((s) => !b.tags.includes(s) && !named.includes(s));
+            return `<div class="rv-bullet">${esc(b.text)}
+              <div class="row">
+                ${named.map((s) => `<span class="chip named" title="named in the text">${esc(s)}</span>`).join("")}
+                ${b.tags.map((t) => `<span class="chip tag" data-key="${key}" data-del="${esc(t)}" title="click to remove">${esc(t)}</span>`).join("")}
+                ${sugg.map((s) => `<span class="chip sugg" data-key="${key}" data-add="${esc(s)}" title="add if this bullet used it">+ ${esc(s)}</span>`).join("")}
+                <input class="add" list="declared" data-key="${key}" placeholder="+ add skill">
+              </div></div>`;
+          }).join("") || '<div class="small muted">No bullets.</div>'}
+        </div>`).join("")}
+      <details><summary>Edit the resume data (advanced)</summary>
+        <textarea id="resume-json" class="code" rows="14" spellcheck="false">${esc(JSON.stringify(resume, null, 2))}</textarea>
+        <button class="btn" id="apply-json" style="margin-top:6px">Apply</button></details>
+    </div>`;
+  const bulletOf = (key) => { const [k, i, j] = key.split("."); return state.resume[k][+i].bullets[+j]; };
+  const addTag = (b, t) => { if (t && !b.tags.includes(t)) b.tags.push(t); };
+  $("#review").querySelectorAll("[data-add]").forEach((el) => el.onclick = () => { addTag(bulletOf(el.dataset.key), el.dataset.add); renderReview(); });
+  $("#review").querySelectorAll("[data-del]").forEach((el) => el.onclick = () => {
+    const b = bulletOf(el.dataset.key); b.tags = b.tags.filter((t) => t !== el.dataset.del); renderReview(); });
+  $("#review").querySelectorAll("input.add").forEach((el) => el.onchange = () => { addTag(bulletOf(el.dataset.key), el.value.trim()); renderReview(); });
+  $("#review").querySelectorAll("[data-all]").forEach((el) => el.onclick = () => {
+    const t = prompt("Skill that every bullet in this entry really used (e.g. React):");
+    if (!t) return;
+    const [k, i] = el.dataset.all.split(".");
+    state.resume[k][+i].bullets.forEach((b) => addTag(b, t.trim()));
+    renderReview();
+  });
+  $("#apply-json").onclick = async () => {
+    try { const r = JSON.parse($("#resume-json").value); await loadResume(r, state.source + " (edited)", state.meta.report ? { ...(await api("/api/suggest", { resume: r })), report: state.meta.report } : null); }
+    catch (e) { alert("Invalid JSON: " + e.message); }
+  };
+}
+$("#to-job").onclick = async () => {
+  if ($("#save-resume").checked) { try { await api("/api/my-resume", { resume: state.resume }); $("#use-saved").hidden = false; } catch {} }
+  goto(3);
+};
+
+// 3 · Job
+function setJob(j) {
+  $("#job-title").value = j.title || "";
+  $("#job-desc").value = j.description || "";
+  $("#job-desc").dataset.tags = JSON.stringify(j.tags || []);
+}
+$("#job-desc").addEventListener("input", () => { $("#job-desc").dataset.tags = "[]"; });
 
 async function checkModel() {
   try {
@@ -228,154 +440,38 @@ async function checkModel() {
   } catch (e) { $("#model-status").textContent = "— unavailable"; }
 }
 
-async function init() {
-  checkModel();
-  const ex = await api("/api/example");
-  setResume(ex.resume, "example resume");
-  $("#sample-jobs").innerHTML = "";
-  ex.jobs.forEach((j) => {
-    const b = document.createElement("button");
-    b.className = "btn"; b.textContent = j.title.split(/[(\-–]/)[0].trim();
-    b.onclick = () => setJob(j);
-    $("#sample-jobs").appendChild(b);
-  });
-  setJob(ex.jobs.find((j) => /front/i.test(j.title)) || ex.jobs[0]);
-}
-
-function setJob(j) {
-  $("#job-title").value = j.title || "";
-  $("#job-desc").value = j.description || "";
-  $("#job-desc").dataset.tags = JSON.stringify(j.tags || []);
-}
-$("#job-desc").addEventListener("input", () => { $("#job-desc").dataset.tags = "[]"; });
-
-// ── PDF import + review ───────────────────────────────────────────────────
-let parsed = null;   // {resume, suggestions, named, declared, report}
-
-$("#upload-btn").onclick = () => $("#upload").click();
-$("#upload").onchange = async () => {
-  const f = $("#upload").files[0];
-  $("#upload").value = "";
-  if (!f) return;
-  $("#tailor-err").innerHTML = "";
-  $("#upload-btn").disabled = true;
-  $("#result").innerHTML = `<div class="card empty">Reading <b>${esc(f.name)}</b> with your local model… about a minute. It only happens once per resume.</div>`;
-  try {
-    const r = await fetch("/parse", { method: "POST", headers: { "Content-Type": "application/pdf" }, body: f });
-    const j = await r.json();
-    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail));
-    parsed = j;
-    renderReview();
-  } catch (e) {
-    $("#result").innerHTML = `<div class="card empty">Upload a PDF or load a resume to start.</div>`;
-    $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`;
-  } finally { $("#upload-btn").disabled = false; }
-};
-
-function renderReview() {
-  const { resume, report } = parsed;
-  const entries = [
-    ...resume.experience.map((e, i) => ({ kind: "experience", i, title: `${e.title} — ${e.company}`, sub: [e.start, e.end].filter(Boolean).join(" – "), e })),
-    ...resume.projects.map((p, i) => ({ kind: "projects", i, title: p.name, sub: p.tags.length ? "Tech: " + p.tags.join(", ") : "", e: p })),
-  ];
-  const nBullets = entries.reduce((n, x) => n + x.e.bullets.length, 0);
-  $("#result").innerHTML = `
-    <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <h2 style="margin:0">Review your resume</h2>
-        <span class="small muted">${report.pages} page(s) · ${nBullets} bullets · read in ${report.seconds}s</span>
-      </div>
-      <p class="small" style="margin:10px 0 0">
-        <b>Tags decide what the model may say.</b> It will only ever mention a skill that a bullet's text names
-        <span class="chip named">grey</span> or that you tagged <span class="chip tag" style="cursor:default">blue</span>.
-        Add a suggestion <span class="chip sugg" style="cursor:default">dashed</span> only if that bullet really used it. You do this once.
-      </p>
-      ${report.dropped.length ? `<div class="warn-box"><b>Left out ${report.dropped.length} item(s) that didn't match your PDF word for word</b>
-        (the reader never adds text you didn't write):<ul class="plain">${report.dropped.map((d) => `<li>${esc(d.where)}: “${esc(d.text)}” <span class="muted">(${esc(d.reason)})</span></li>`).join("")}</ul>
-        Add them back with “Edit resume JSON” if they're yours.</div>` : ""}
-      ${report.flagged.length ? `<div class="warn-box">${report.flagged.map(esc).join("<br>")}</div>` : ""}
-      <div class="kv"><span>Name</span><span>${esc(resume.basics.name)} <span class="muted small">${esc([resume.basics.email, resume.basics.phone, resume.basics.location].filter(Boolean).join(" · "))}</span></span>
-        <span>Skills</span><span>${resume.skills.length ? resume.skills.map((g) => `<b>${esc(g.name)}:</b> ${esc(g.items.join(", "))}`).join("<br>") : '<span class="muted">none found</span>'}</span>
-        <span>Education</span><span>${resume.education.map((e) => esc([e.degree, e.school].filter(Boolean).join(", "))).join("<br>") || '<span class="muted">none found</span>'}</span></div>
-      <datalist id="declared">${parsed.declared.map((d) => `<option value="${esc(d)}">`).join("")}</datalist>
-      ${entries.map((x) => `
-        <div class="diff-entry"><h3>${esc(x.title)} <span class="small muted" style="font-weight:400">${esc(x.sub)}</span></h3>
-          ${x.e.bullets.map((b, j) => {
-            const key = `${x.kind}.${x.i}.${j}`;
-            const named = parsed.named[key] || [];
-            const sugg = (parsed.suggestions[key] || []).filter((s) => !b.tags.includes(s));
-            return `<div class="rv-bullet">${esc(b.text)}
-              <div class="row">
-                ${named.map((s) => `<span class="chip named" title="named in the text">${esc(s)}</span>`).join("")}
-                ${b.tags.map((t) => `<span class="chip tag" data-key="${key}" data-del="${esc(t)}" title="click to remove">${esc(t)}</span>`).join("")}
-                ${sugg.map((s) => `<span class="chip sugg" data-key="${key}" data-add="${esc(s)}" title="add if this bullet used it">+ ${esc(s)}</span>`).join("")}
-                <input class="add" list="declared" data-key="${key}" placeholder="+ add skill">
-              </div></div>`;
-          }).join("") || '<div class="small muted">No bullets.</div>'}
-        </div>`).join("")}
-      <div class="row" style="margin-top:16px">
-        <button class="btn primary" id="use-parsed" style="width:auto;margin:0;padding:8px 16px">Use this resume</button>
-        <button class="btn" id="save-parsed">Save as my/resume.json</button>
-      </div>
-    </div>`;
-  const bulletOf = (key) => { const [k, i, j] = key.split("."); return parsed.resume[k][+i].bullets[+j]; };
-  $("#result").querySelectorAll("[data-add]").forEach((el) => el.onclick = () => { bulletOf(el.dataset.key).tags.push(el.dataset.add); renderReview(); });
-  $("#result").querySelectorAll("[data-del]").forEach((el) => el.onclick = () => {
-    const b = bulletOf(el.dataset.key); b.tags = b.tags.filter((t) => t !== el.dataset.del); renderReview(); });
-  $("#result").querySelectorAll("input.add").forEach((el) => el.onchange = () => {
-    const v = el.value.trim(), b = bulletOf(el.dataset.key);
-    if (v && !b.tags.includes(v)) { b.tags.push(v); renderReview(); }
-  });
-  $("#use-parsed").onclick = () => {
-    setResume(parsed.resume, "uploaded PDF");
-    $("#result").innerHTML = `<div class="card empty">Resume loaded. Add a job on the left, then click <b>Tailor resume</b>.</div>`;
-  };
-  $("#save-parsed").onclick = async () => {
-    try { const r = await api("/api/my-resume", { resume: parsed.resume }); setResume(parsed.resume, "my/resume.json");
-          $("#save-parsed").textContent = "Saved ✓"; $("#save-parsed").disabled = true; }
-    catch (e) { $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-  };
-}
-
-$("#load-example").onclick = async () => setResume((await api("/api/example")).resume, "example resume");
-$("#load-mine").onclick = async () => {
-  try { setResume(await api("/api/my-resume"), "my/resume.json"); $("#tailor-err").innerHTML = ""; }
-  catch (e) { $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-};
-
 $("#run").onclick = async () => {
-  $("#tailor-err").innerHTML = "";
-  let resume;
-  try { resume = JSON.parse($("#resume").value); }
-  catch (e) { $("#tailor-err").innerHTML = `<div class="err">Resume JSON is invalid: ${esc(e.message)}</div>`; return; }
+  err("#tailor-err");
   const job = { title: $("#job-title").value, description: $("#job-desc").value, tags: JSON.parse($("#job-desc").dataset.tags || "[]") };
-  if (!job.title && !job.description) { $("#tailor-err").innerHTML = `<div class="err">Add a job title or description.</div>`; return; }
+  if (!job.title && !job.description) return err("#tailor-err", "Add a job title or description.");
   const useModel = $("#use-model").checked;
   $("#run").disabled = true; $("#run").textContent = useModel ? "Tailoring… (model: a few seconds per entry)" : "Tailoring…";
-  try { renderResult(await api("/tailor", { resume, job, options: { html: true, rewrite: useModel } })); }
-  catch (e) { $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-  finally { $("#run").disabled = false; $("#run").textContent = "Tailor resume"; }
+  try {
+    state.result = await api("/tailor", { resume: state.resume, job, options: { rewrite: useModel } });
+    state.reverted = new Set();
+    renderResult();
+    goto(4);
+  } catch (e) { err("#tailor-err", e.message); }
+  finally { $("#run").disabled = false; $("#run").textContent = "Tailor my resume →"; }
 };
 
-function renderResult(r) {
-  const a = r.after, b = r.before;
+// 4 · Review
+function renderResult() {
+  const r = state.result, a = r.after, b = r.before;
   const missReq = a.missing.filter((m) => !m.preferred).map((m) => m.skill);
   const missPref = a.missing.filter((m) => m.preferred).map((m) => m.skill);
-  const changedCount = r.diff.reduce((n, e) => n + e.bullets.filter((x) => x.changed).length, 0);
   const rw = r.rewrite;
   const rwLine = !rw ? "Tier 0 only" : rw.error ? `model skipped: ${esc(rw.error)}`
     : `model: ${rw.rewritten} reworded${rw.rejected ? `, ${rw.rejected} rejected` : ""} · ${rw.seconds}s`;
-
+  const changed = r.diff.reduce((n, e) => n + e.bullets.filter((x) => x.changed).length, 0);
   $("#result").innerHTML = `
     <div class="scores">
       <div class="card score"><div class="muted small">ATS match before</div><div class="num">${b.score}<small>/100</small></div></div>
       <div class="card score after"><div class="muted small">After tailoring</div><div class="num">${a.score}<small>/100</small></div>
-        <div class="small ${a.score - b.score > 0 ? "" : "muted"}" style="color:var(--good)">${a.score - b.score >= 0 ? "+" : ""}${a.score - b.score} points</div></div>
+        <div class="small" style="color:var(--good)">${a.score - b.score >= 0 ? "+" : ""}${a.score - b.score} points</div></div>
       <div class="card score"><div class="muted small">Detected role</div><div class="num" style="font-size:26px;margin-top:8px">${esc(r.role)}</div>
-        <div class="small muted">${changedCount} bullet(s) reworded</div>
-        <div class="small muted">${rwLine}</div></div>
+        <div class="small muted">${changed} bullet(s) reworded · ${rwLine}</div></div>
     </div>
-
     <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:16px">
       <div class="card">
         <h2>Keywords</h2>
@@ -391,66 +487,85 @@ function renderResult(r) {
       <div class="card">
         <h2>What changed</h2>
         ${r.changes.length ? `<ul class="plain">${r.changes.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : '<span class="muted">Nothing to change.</span>'}
-        ${a.warnings.length ? `<label>Format warnings</label><ul class="plain small">${a.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
       </div>
     </div>
-
     <div class="card" style="margin-top:16px">
-      <h2>Bullets: before → after</h2>
-      ${r.diff.map((e) => `
+      <h2>Bullets: your wording → tailored</h2>
+      <p class="small muted" style="margin:0 0 6px">Untick any change you don't want; that bullet keeps your original wording.</p>
+      ${r.diff.map((e, k) => `
         <div class="diff-entry"><h3>${esc(e.entry)}</h3>
-          ${e.bullets.map((x, i) => `
-            <div class="bullet ${x.changed ? "" : "same"}">
-              ${x.changed ? `<div class="b">${esc(x.before)}</div>` : ""}
-              <div class="a">${esc(x.after)}</div>
+          ${e.bullets.map((x, i) => {
+            const id = `${k}.${i}`, off = state.reverted.has(id);
+            return `<div class="bullet ${x.changed && !off ? "" : "same"}">
+              ${x.changed ? `<label class="keep"><input type="checkbox" data-rev="${id}" ${off ? "" : "checked"}> use tailored</label>` : ""}
+              ${x.changed && !off ? `<div class="b">${esc(x.before)}</div>` : ""}
+              <div class="a">${esc(off ? x.before : x.after)}</div>
               <div class="meta row">
-                ${x.by_model ? '<span class="chip model">model</span>' : ""}
-                ${x.added_skills.length ? chips(x.added_skills.map((s) => "+ " + s), "accent") : ""}
+                ${x.by_model && !off ? '<span class="chip model">model</span>' : ""}
+                ${x.added_skills.length && !off ? chips(x.added_skills.map((s) => "+ " + s), "accent") : ""}
                 ${x.moved_from !== i ? `<span class="chip">moved #${x.moved_from + 1} → #${i + 1}</span>` : ""}
                 ${!x.changed && x.moved_from === i ? '<span class="small muted">unchanged</span>' : ""}
               </div>
               ${x.model_rejected.length ? `<details><summary>Model attempt rejected, kept your wording</summary>
                 <div class="attempt">${x.model_attempt ? `<div>${esc(x.model_attempt)}</div>` : ""}
                 <div class="muted">${x.model_rejected.map(esc).join("<br>")}</div></div></details>` : ""}
-            </div>`).join("")}
+            </div>`; }).join("")}
         </div>`).join("")}
-    </div>
-
-    <div class="card" style="margin-top:16px">
-      <div class="row" style="justify-content:space-between;margin-bottom:10px">
-        <h2 style="margin:0">Tailored resume</h2>
-        <div class="row">
-          <button class="btn primary" id="dl-pdf" style="width:auto;margin:0;padding:7px 14px">Download PDF</button>
-          <button class="btn" id="dl-html">Download HTML</button>
-          <button class="btn" id="dl-json">Download JSON</button>
-          <button class="btn" id="print">Print / Save PDF</button>
-        </div>
-      </div>
-      <iframe id="preview" title="Tailored resume preview"></iframe>
     </div>`;
+  $("#result").querySelectorAll("[data-rev]").forEach((el) => el.onchange = () => {
+    el.checked ? state.reverted.delete(el.dataset.rev) : state.reverted.add(el.dataset.rev);
+    renderResult();
+  });
+  $("#revert-count").textContent = state.reverted.size ? `${state.reverted.size} change(s) undone` : "";
+}
 
-  $("#preview").srcdoc = r.html;
-  const download = (name, text, type) => {
+function finalResume() {
+  const r = structuredClone(state.result.resume), nExp = r.experience.length;
+  state.reverted.forEach((id) => {
+    const [k, i] = id.split(".").map(Number);
+    const entry = k < nExp ? r.experience[k] : r.projects[k - nExp];
+    if (entry && entry.bullets[i]) entry.bullets[i].text = state.result.diff[k].bullets[i].before;
+  });
+  return r;
+}
+
+// 5 · Download
+$("#to-download").onclick = async () => {
+  goto(5);
+  $("#pdf-status").textContent = "Building your PDF…";
+  $("#preview").removeAttribute("src");
+  const resume = finalResume();
+  try {
+    const res = await fetch("/render/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ resume }) });
+    if (!res.ok) throw new Error(`PDF failed (${res.status})`);
+    if (state.pdfUrl) URL.revokeObjectURL(state.pdfUrl);
+    state.pdfUrl = URL.createObjectURL(await res.blob());
+    const name = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "resume.pdf";
+    $("#preview").src = state.pdfUrl;
+    $("#dl-pdf").href = state.pdfUrl; $("#dl-pdf").download = name;
+    $("#pdf-status").textContent = resume.style ? "Rebuilt in your resume's layout. What you see is exactly what you download." : "Standard ATS layout.";
+  } catch (e) { $("#pdf-status").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  $("#dl-json").onclick = () => {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([text], { type }));
-    a.download = name; a.click(); URL.revokeObjectURL(a.href);
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(resume, null, 2)], { type: "application/json" }));
+    a.download = "resume-tailored.json"; a.click(); URL.revokeObjectURL(a.href);
   };
-  $("#dl-html").onclick = () => download("resume-tailored.html", r.html, "text/html");
-  $("#dl-json").onclick = () => download("resume-tailored.json", JSON.stringify(r.resume, null, 2), "application/json");
-  $("#print").onclick = () => $("#preview").contentWindow.print();
-  $("#dl-pdf").onclick = async () => {
-    $("#dl-pdf").disabled = true; $("#dl-pdf").textContent = "Rendering…";
-    try {
-      const res = await fetch("/render/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ resume: r.resume }) });
-      if (!res.ok) throw new Error(`PDF failed (${res.status})`);
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(await res.blob());
-      a.download = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "resume.pdf";
-      a.click(); URL.revokeObjectURL(a.href);
-    } catch (e) { alert(e.message); }
-    finally { $("#dl-pdf").disabled = false; $("#dl-pdf").textContent = "Download PDF"; }
-  };
-  $("#result").scrollIntoView({ behavior: "smooth", block: "start" });
+};
+$("#another-job").onclick = () => { state.result = null; state.maxStep = 3; setJob({ title: "", description: "" }); goto(3); };
+$("#start-over").onclick = () => { Object.assign(state, { resume: null, result: null, meta: null, maxStep: 1 }); goto(1); };
+
+async function init() {
+  goto(1);
+  checkModel();
+  try { await api("/api/my-resume"); $("#use-saved").hidden = false; } catch {}
+  const ex = await api("/api/example");
+  $("#sample-jobs").innerHTML = "";
+  ex.jobs.forEach((j) => {
+    const b = document.createElement("button");
+    b.className = "btn"; b.textContent = j.title.split(/[(\-–]/)[0].trim();
+    b.onclick = () => setJob(j);
+    $("#sample-jobs").appendChild(b);
+  });
 }
 
 // ── jobs ──────────────────────────────────────────────────────────────────
@@ -476,7 +591,7 @@ async function loadJobs() {
   document.querySelectorAll("#job-rows tr").forEach((tr) => tr.onclick = async () => {
     setJob(await api(`/api/jobs/${tr.dataset.id}`));
     show("tailor");
-    $("#run").click();
+    if (state.resume) goto(3);
   });
   $("#job-page").textContent = d.total ? `${jobOffset + 1}–${Math.min(jobOffset + JOB_PAGE, d.total)} of ${d.total}` : "";
   $("#job-prev").disabled = jobOffset === 0;

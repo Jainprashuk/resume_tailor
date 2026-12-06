@@ -36,8 +36,22 @@ brew install pango           # for PDF output (WeasyPrint)
   PDFs (no text layer) are refused with a clear message. About 50 s a resume on an M2, once.
 - **Review (once):** bullet tags decide which skills the model may mention, so the UI shows each
   bullet with the skills its text names, plus suggestions from the same job/project, to confirm.
-- **Out: `POST /render/pdf`** or `options.pdf` on `/tailor`: a text-based A4 PDF from the
-  ATS template (WeasyPrint). It's our single-column layout, not the user's original design.
+- **Out: `POST /render/pdf`** or `options.pdf` on `/tailor`: a text-based PDF **rebuilt in the
+  uploaded resume's own layout** (`style.py` reads page size, margins, fonts and sizes, name/headline/
+  contact block, heading case/weight/rule, section order and names, bullet glyph, inline vs flush-right
+  dates, how role lines read). Bundled Latin Modern (`resume_tailor/fonts/`, GUST Font License) covers
+  LaTeX resumes; other fonts fall back to the closest system serif/sans. If tailoring makes it run past
+  the original page count, type shrinks a little (to 91% at most) to fit. Rebuilt, not pixel-identical.
+- **Nothing lost silently:** after the model, code puts misplaced fields back (dates glued to titles,
+  the employer line in the wrong field, subtitles inside project names), takes detail lines verbatim from
+  the PDF, and lists any PDF line not captured on the Check step.
+
+## The UI flow
+
+`http://localhost:8090` → **1 Upload** (PDF, saved resume or example) → **2 Check** (what was read,
+layout captured, confirm skill tags per bullet) → **3 Job** (paste or pick a collected job; model
+rewrite on/off) → **4 Review** (score, keywords, every bullet change, untick any you don't want) →
+**5 Download** (PDF preview in your layout, download).
 
 ## Writing your resume for it
 
@@ -66,6 +80,7 @@ Tailoring only **chooses and orders** what you wrote. It never writes. So:
 | `guard.py` | No-fabrication check. Has an `allow_rephrase` mode for model-written text. |
 | `render.py` | Single-column ATS-friendly HTML (A4 print CSS) and plain text. |
 | `rewrite.py` | Tier 1: the fine-tuned model rewords Tier 0's bullets (Ollama). Each bullet must pass `validate()`; a failing one keeps your wording; the resume must pass the guard. Model down → Tier 0 result. |
+| `style.py` | Reads a PDF's look into a `Style` (fonts, sizes, margins, headings, order, bullets, dates). |
 | `parse.py` | PDF → Resume: text extraction, model structuring, word-for-word verification, tag suggestions. |
 | `embed.py` | Optional local embeddings (`pip install '.[embed]'`, then `--embed`) for semantic ranking. |
 

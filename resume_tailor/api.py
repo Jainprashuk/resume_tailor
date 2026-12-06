@@ -14,6 +14,7 @@ HTTP API and the local web UI.
   GET  /api/example                      example resume + sample jobs
   GET  /api/my-resume                    my/resume.json if you created it
   POST /api/my-resume {resume}           save it there (local use only)
+  POST /api/suggest {resume}             skills each bullet names + tag suggestions (review step)
   GET  /api/model                        is the rewrite model available in Ollama?
   GET  /api/jobs?role=&q=&offset=&limit= collected JDs (datasets/jds.jsonl)
   GET  /api/jobs/{id}
@@ -44,7 +45,7 @@ from pydantic import BaseModel
 
 from .ats import score
 from .guard import check
-from .parse import ParseError, parse_pdf
+from .parse import ParseError, parse_pdf, suggest
 from .render import to_html, to_pdf
 from .rewrite import DEFAULT_MODEL, model_available, rewrite
 from .schema import Job, Resume
@@ -187,7 +188,7 @@ async def parse_route(request: Request) -> dict:
         raise HTTPException(422, str(e)) from e
     return {"resume": r.resume.model_dump(), "suggestions": r.suggestions, "named": r.named, "declared": r.declared,
             "report": {"pages": r.pages, "chars": r.chars, "seconds": r.seconds,
-                       "dropped": r.dropped, "flagged": r.flagged}}
+                       "dropped": r.dropped, "flagged": r.flagged, "missed": r.missed}}
 
 
 @app.get("/api/model")
@@ -230,6 +231,13 @@ def my_resume() -> dict:
     if not p.exists():
         raise HTTPException(404, "Create my/resume.json (copy examples/resume.example.json).")
     return json.loads(p.read_text())
+
+
+@app.post("/api/suggest")
+def suggest_route(body: ResumeIn) -> dict:
+    """Tag suggestions for the review step, for any resume (uploaded, saved, example)."""
+    declared, named, suggestions = suggest(body.resume)
+    return {"declared": declared, "named": named, "suggestions": suggestions}
 
 
 @app.post("/api/my-resume")

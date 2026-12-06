@@ -19,4 +19,4 @@ build-backend = "setuptools.build_meta"
 include = ["resume_tailor*"]
 
 [tool.setuptools.package-data]
-resume_tailor = ["data/*.json", "web/*.html"]
+resume_tailor = ["data/*.json", "web/*.html", "fonts/*.otf", "fonts/*.md"]
