@@ -75,13 +75,18 @@
   .empty { padding: 40px; text-align: center; color: var(--muted); }
   .err { background: var(--bad-soft); color: var(--bad); padding: 10px 12px; border-radius: 8px; margin-top: 12px; }
   details summary { cursor: pointer; color: var(--accent); font-size: 13px; margin-top: 8px; }
+  .toggle { display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; font-weight: 400; cursor: pointer; }
+  .toggle input { width: auto; margin: 3px 0 0; }
+  .toggle input:disabled + span { color: var(--muted); }
+  .chip.model { background: #f1eaff; color: #6b3fd4; }
+  .bullet .attempt { margin-top: 6px; padding: 6px 8px; background: var(--bad-soft); border-radius: 6px; font-size: 12px; }
   .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
   @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } .scores { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>resume-tailor <span>· Tier 0</span></h1>
+  <h1>resume-tailor <span id="tier">· Tier 0</span></h1>
   <nav>
     <button data-tab="tailor" class="on">Tailor</button>
     <button data-tab="jobs">Jobs</button>
@@ -115,6 +120,10 @@
           <span id="sample-jobs" class="row"></span>
           <button class="btn" data-goto="jobs">Pick from collected jobs →</button>
         </div>
+        <label class="toggle"><input type="checkbox" id="use-model" disabled>
+          <span><b>Model rewrite</b> <span id="model-status" class="small muted">checking…</span><br>
+          <span class="small muted">Your fine-tuned model rewords bullets to surface the job's skills. Every bullet is checked;
+          one that breaks a rule keeps your wording.</span></span></label>
         <button class="btn primary" id="run">Tailor resume</button>
         <div id="tailor-err"></div>
       </div>
@@ -198,7 +207,18 @@ function setResume(obj, label) {
   $("#resume-name").textContent = `Loaded: ${label} — ${obj.basics?.name ?? ""}`;
 }
 
+async function checkModel() {
+  try {
+    const m = await api("/api/model");
+    $("#use-model").disabled = !m.available;
+    $("#use-model").checked = m.available;
+    $("#model-status").textContent = m.available ? `(${m.model} via Ollama)` : `— unavailable: ${m.detail}`;
+    $("#tier").textContent = m.available ? "· Tier 0 + model" : "· Tier 0";
+  } catch (e) { $("#model-status").textContent = "— unavailable"; }
+}
+
 async function init() {
+  checkModel();
   const ex = await api("/api/example");
   setResume(ex.resume, "example resume");
   $("#sample-jobs").innerHTML = "";
@@ -231,8 +251,9 @@ $("#run").onclick = async () => {
   catch (e) { $("#tailor-err").innerHTML = `<div class="err">Resume JSON is invalid: ${esc(e.message)}</div>`; return; }
   const job = { title: $("#job-title").value, description: $("#job-desc").value, tags: JSON.parse($("#job-desc").dataset.tags || "[]") };
   if (!job.title && !job.description) { $("#tailor-err").innerHTML = `<div class="err">Add a job title or description.</div>`; return; }
-  $("#run").disabled = true; $("#run").textContent = "Tailoring…";
-  try { renderResult(await api("/tailor", { resume, job, options: { html: true } })); }
+  const useModel = $("#use-model").checked;
+  $("#run").disabled = true; $("#run").textContent = useModel ? "Tailoring… (model: a few seconds per entry)" : "Tailoring…";
+  try { renderResult(await api("/tailor", { resume, job, options: { html: true, rewrite: useModel } })); }
   catch (e) { $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   finally { $("#run").disabled = false; $("#run").textContent = "Tailor resume"; }
 };
@@ -242,6 +263,9 @@ function renderResult(r) {
   const missReq = a.missing.filter((m) => !m.preferred).map((m) => m.skill);
   const missPref = a.missing.filter((m) => m.preferred).map((m) => m.skill);
   const changedCount = r.diff.reduce((n, e) => n + e.bullets.filter((x) => x.changed).length, 0);
+  const rw = r.rewrite;
+  const rwLine = !rw ? "Tier 0 only" : rw.error ? `model skipped: ${esc(rw.error)}`
+    : `model: ${rw.rewritten} reworded${rw.rejected ? `, ${rw.rejected} rejected` : ""} · ${rw.seconds}s`;
 
   $("#result").innerHTML = `
     <div class="scores">
@@ -249,7 +273,8 @@ function renderResult(r) {
       <div class="card score after"><div class="muted small">After tailoring</div><div class="num">${a.score}<small>/100</small></div>
         <div class="small ${a.score - b.score > 0 ? "" : "muted"}" style="color:var(--good)">${a.score - b.score >= 0 ? "+" : ""}${a.score - b.score} points</div></div>
       <div class="card score"><div class="muted small">Detected role</div><div class="num" style="font-size:26px;margin-top:8px">${esc(r.role)}</div>
-        <div class="small muted">${changedCount} bullet(s) reworded</div></div>
+        <div class="small muted">${changedCount} bullet(s) reworded</div>
+        <div class="small muted">${rwLine}</div></div>
     </div>
 
     <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:16px">
@@ -280,10 +305,14 @@ function renderResult(r) {
               ${x.changed ? `<div class="b">${esc(x.before)}</div>` : ""}
               <div class="a">${esc(x.after)}</div>
               <div class="meta row">
+                ${x.by_model ? '<span class="chip model">model</span>' : ""}
                 ${x.added_skills.length ? chips(x.added_skills.map((s) => "+ " + s), "accent") : ""}
                 ${x.moved_from !== i ? `<span class="chip">moved #${x.moved_from + 1} → #${i + 1}</span>` : ""}
                 ${!x.changed && x.moved_from === i ? '<span class="small muted">unchanged</span>' : ""}
               </div>
+              ${x.model_rejected.length ? `<details><summary>Model attempt rejected, kept your wording</summary>
+                <div class="attempt">${x.model_attempt ? `<div>${esc(x.model_attempt)}</div>` : ""}
+                <div class="muted">${x.model_rejected.map(esc).join("<br>")}</div></div></details>` : ""}
             </div>`).join("")}
         </div>`).join("")}
     </div>

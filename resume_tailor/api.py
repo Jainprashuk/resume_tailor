@@ -4,11 +4,13 @@ HTTP API and the local web UI.
   GET  /                    the UI (resume_tailor/web/index.html)
   GET  /health
   POST /score   {resume, job}            -> ScoreReport
-  POST /tailor  {resume, job, options}   -> {resume, role, before, after, changes, diff, html?}
+  POST /tailor  {resume, job, options}   -> {resume, role, before, after, changes, diff, rewrite?, html?}
+                options.rewrite: also run the fine-tuned model (Tier 1) after Tier 0
 
   UI helpers (read local files; nothing here is meant for Outreach):
   GET  /api/example                      example resume + sample jobs
   GET  /api/my-resume                    my/resume.json if you created it
+  GET  /api/model                        is the rewrite model available in Ollama?
   GET  /api/jobs?role=&q=&offset=&limit= collected JDs (datasets/jds.jsonl)
   GET  /api/jobs/{id}
   GET  /api/pipeline                     dataset stats
@@ -37,6 +39,7 @@ from pydantic import BaseModel
 from .ats import score
 from .guard import check
 from .render import to_html
+from .rewrite import DEFAULT_MODEL, model_available, rewrite
 from .schema import Job, Resume
 from .skills import default
 from .tailor import tailor
@@ -51,6 +54,7 @@ app = FastAPI(title="resume-tailor", version="0.2.0")
 class Options(BaseModel):
     max_projects: int = 3
     html: bool = False
+    rewrite: bool = False
 
 
 class ScoreIn(BaseModel):
@@ -62,24 +66,34 @@ class TailorIn(ScoreIn):
     options: Options = Options()
 
 
-def _diff(original: Resume, tailored: Resume) -> list[dict]:
-    """Per entry: each printed bullet next to the text you originally wrote."""
+def _diff(original: Resume, tier0: Resume, final: Resume, outcomes: dict | None = None) -> list[dict]:
+    """Per entry: each printed bullet next to the text you originally wrote.
+    `tier0` maps a printed bullet back to its source (by position, since a
+    model-written line is not among your variants); `outcomes` says what the
+    model did with it."""
     tax = default()
+    outcomes = outcomes or {}
     out = []
-    pairs = [(o.company, o.bullets, t.bullets) for o, t in zip(original.experience, tailored.experience)]
+    pairs = [(o.company, o.bullets, t.bullets, f.bullets)
+             for o, t, f in zip(original.experience, tier0.experience, final.experience)]
     by_name = {p.name: p for p in original.projects}
-    pairs += [(t.name, by_name[t.name].bullets, t.bullets) for t in tailored.projects if t.name in by_name]
-    for name, orig, new in pairs:
+    pairs += [(t.name, by_name[t.name].bullets, t.bullets, f.bullets)
+              for t, f in zip(tier0.projects, final.projects) if t.name in by_name]
+    for name, orig, picked, printed in pairs:
         rows = []
-        for i, b in enumerate(new):
-            src = next((o for o in orig if b.text in o.candidates()), None)
-            before = src.text if src else b.text
+        for i, (t, b) in enumerate(zip(picked, printed)):
+            src = next((o for o in orig if t.text in o.candidates()), None)
+            before = src.text if src else t.text
+            oc = outcomes.get((name, i))
             rows.append({
                 "before": before,
                 "after": b.text,
                 "changed": b.text != before,
                 "moved_from": orig.index(src) if src else i,
                 "added_skills": sorted(set(tax.find(b.text)) - set(tax.find(before))),
+                "by_model": bool(oc and oc.status == "rewritten"),
+                "model_rejected": oc.reasons if oc and oc.status == "rejected" else [],
+                "model_attempt": oc.attempt if oc else None,
             })
         out.append({"entry": name, "bullets": rows})
     return out
@@ -103,21 +117,40 @@ def score_route(body: ScoreIn) -> dict:
 @app.post("/tailor")
 def tailor_route(body: TailorIn) -> dict:
     res = tailor(body.resume, body.job, max_projects=body.options.max_projects)
-    violations = check(body.resume, res.resume)
+    final, after, changes, rw = res.resume, res.after, list(res.changes), None
+    if body.options.rewrite:
+        r = rewrite(body.resume, res.resume, body.job)
+        final = r.resume
+        after = score(final, body.job)
+        if r.error:
+            changes.append(f"Model rewrite skipped: {r.error}")
+        elif r.rewritten:
+            changes.append(f"Model ({r.model}) reworded {r.rewritten} bullet(s) to surface the job's skills"
+                           + (f"; {r.rejected} attempt(s) broke a rule and kept your wording." if r.rejected else "."))
+        rw = {"model": r.model, "rewritten": r.rewritten, "rejected": r.rejected,
+              "calls": r.calls, "seconds": r.seconds, "error": r.error}
+    violations = check(body.resume, final, allow_rephrase=body.options.rewrite)
     if violations:
-        # Tier 0 cannot trip this; it is here for when a model writes text.
+        # Tier 0 cannot trip this, and rewrite() falls back before it would.
         raise HTTPException(status_code=422, detail={"guard": violations})
     out = {
-        "resume": res.resume.model_dump(),
+        "resume": final.model_dump(),
         "role": res.role,
         "before": asdict(res.before),
-        "after": asdict(res.after),
-        "changes": res.changes,
-        "diff": _diff(body.resume, res.resume),
+        "after": asdict(after),
+        "changes": changes,
+        "diff": _diff(body.resume, res.resume, final, r.outcomes if rw else None),
+        "rewrite": rw,
     }
     if body.options.html:
-        out["html"] = to_html(res.resume)
+        out["html"] = to_html(final)
     return out
+
+
+@app.get("/api/model")
+def model_status() -> dict:
+    ok, detail = model_available()
+    return {"model": DEFAULT_MODEL, "available": ok, "detail": detail}
 
 
 # ── UI helpers ───────────────────────────────────────────────────────────────

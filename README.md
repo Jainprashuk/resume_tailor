@@ -53,6 +53,7 @@ Tailoring only **chooses and orders** what you wrote. It never writes. So:
 | `tailor.py` | Tier 0: picks headline, summary, bullet variants; orders bullets, projects, skills. |
 | `guard.py` | No-fabrication check. Has an `allow_rephrase` mode for model-written text. |
 | `render.py` | Single-column ATS-friendly HTML (A4 print CSS) and plain text. |
+| `rewrite.py` | Tier 1: the fine-tuned model rewords Tier 0's bullets (Ollama). Each bullet must pass `validate()`; a failing one keeps your wording; the resume must pass the guard. Model down → Tier 0 result. |
 | `embed.py` | Optional local embeddings (`pip install '.[embed]'`, then `--embed`) for semantic ranking. |
 
 ## Roadmap
@@ -74,12 +75,17 @@ Tailoring only **chooses and orders** what you wrote. It never writes. So:
    p eval --model resume-tailor --limit 60          # your model
    p eval --model qwen3:8b --think-off --limit 60   # the teacher, for comparison
    ```
-4. **Serve.** GGUF Q4 on the Oracle ARM VM via llama.cpp/Ollama, behind a
+4. **Model in the app: done.** `POST /tailor` with `options.rewrite: true` (UI: "Model rewrite"
+   toggle, on when `GET /api/model` finds it). Model and Ollama URL: `RT_MODEL` (default
+   `resume-tailor`), `RT_OLLAMA_URL`. About 2–3 s per entry on an M2. On a resume without
+   hand-written variants it surfaces skills in context ("built the onboarding flow *using React*");
+   the ATS score doesn't move because Tier 0 already lists tagged skills.
+5. **Serve.** GGUF Q4 on the Oracle ARM VM via llama.cpp/Ollama, behind a
    queue (bulk apply doesn't need instant answers). Guard runs on every output.
-5. **Outreach.** Call `POST /tailor` per approved job. Store the resume as
+6. **Outreach.** Call `POST /tailor` per approved job. Store the resume as
    JSON in Outreach (it holds only the uploaded file today). Shared auth via
    `User.apps`, plus a service token on this API.
-6. **PDF.** Server-side PDF rendering for email attachments.
+7. **PDF.** Server-side PDF rendering for email attachments.
 
 ## Dataset pipeline (`resume_tailor/pipeline/`)
 
