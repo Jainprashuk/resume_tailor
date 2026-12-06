@@ -45,13 +45,14 @@ At the end, download `resume-tailor-gguf.zip` from the *Output* panel.
 """
     else:
         intro += r"""
-1. On your Mac: `p export && p bundle`. This makes `datasets/kaggle_upload.zip`.
-2. Put that zip in your **Google Drive** at `MyDrive/resume-tailor/kaggle_upload.zip`
+1. On your Mac: `p export && p bundle`, then copy `datasets/kaggle_upload.zip` to `kaggle_upload_<RUN>.zip`
+   (RUN is set in the first data cell, currently `v2`).
+2. Put that zip in your **Google Drive** at `MyDrive/resume-tailor/kaggle_upload_v2.zip`
    (or skip this and upload it when the first cell asks).
 3. *Runtime → Change runtime type → **T4 GPU***.
 4. *Runtime → Run all*. Allow the Google Drive access prompt. Expect about 20–40 min.
 
-The results are saved to `MyDrive/resume-tailor/output/` (`resume-tailor-gguf.zip`, about 2.5 GB),
+The results are saved to `MyDrive/resume-tailor/output-v2/` (`resume-tailor-gguf.zip`, about 2.5 GB),
 so they survive the runtime being recycled. If Drive won't mount, the notebook carries on without it:
 it asks for the zip and downloads the results through the browser at the end. Free Colab sessions can disconnect if the tab sits idle
 for a long time, so keep the tab open.
@@ -82,6 +83,7 @@ OUT_DIR = "."                      # Kaggle's Output panel shows /kaggle/working
 # uploading the zip now and downloading the results at the end.
 import shutil, zipfile
 from google.colab import files
+RUN = "v2"                        # names the input zip and the output folder, so runs don't overwrite each other
 DRIVE_DIR = "/content/drive/MyDrive/resume-tailor"
 try:
     from google.colab import drive
@@ -92,16 +94,18 @@ except Exception as e:
     print(f"Google Drive not mounted ({e}). Continuing without it: results will download at the end.")
     USE_DRIVE = False
 
-zip_path = os.path.join(DRIVE_DIR if USE_DRIVE else "/content", "kaggle_upload.zip")
+zip_path = os.path.join(DRIVE_DIR if USE_DRIVE else "/content", f"kaggle_upload_{RUN}.zip")
 if not os.path.exists(zip_path):
-    print("Choose datasets/kaggle_upload.zip from your Mac:")
+    print(f"Choose datasets/kaggle_upload_{RUN}.zip from your Mac:")
     up = files.upload()
     shutil.move(next(iter(up)), zip_path)
 BUNDLE = "/content/bundle"
 shutil.rmtree(BUNDLE, ignore_errors=True)
 zipfile.ZipFile(zip_path).extractall(BUNDLE)
-OUT_DIR = os.path.join(DRIVE_DIR, "output") if USE_DRIVE else "/content/output"
+OUT_DIR = os.path.join(DRIVE_DIR, f"output-{RUN}") if USE_DRIVE else f"/content/output-{RUN}"
 os.makedirs(OUT_DIR, exist_ok=True)
+for split in ("train", "val", "test"):   # check these match what `p export` printed
+    print(split, sum(1 for _ in open(os.path.join(BUNDLE, "data", f"{split}.jsonl"))))
 
 import torch
 assert torch.cuda.is_available(), "No GPU: Runtime -> Change runtime type -> T4 GPU, then run again."
@@ -112,7 +116,7 @@ import glob, json, os, sys
 
 BASE_MODEL  = "unsloth/Qwen3-4B"   # Apache-2.0. Smaller/faster option: "unsloth/Qwen3-1.7B"
 MAX_SEQ     = 2048                 # our prompts are ~500 tokens, replies ~200
-EPOCHS      = 3
+EPOCHS      = 2                  # v1 (3 epochs): val loss was lowest after epoch 1
 LR          = 2e-4
 LORA_R      = 16
 EVAL_LIMIT  = 60                   # test examples scored before/after (each takes a few seconds)
@@ -256,7 +260,7 @@ for r in after["rows"][:5]:
 
     done = ("print('Download resume-tailor-gguf.zip from the Output panel.')" if kaggle else r"""
 if USE_DRIVE:
-    print('Saved to Google Drive: MyDrive/resume-tailor/output/')
+    print(f'Saved to Google Drive: MyDrive/resume-tailor/output-{RUN}/')
 else:
     # Browser downloads: small files first so the numbers are safe even if the big one stalls.
     for name in ("eval.json", "resume-tailor-lora.zip", "resume-tailor-gguf.zip"):
