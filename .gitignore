@@ -6,3 +6,4 @@ my/
 datasets/
 .DS_Store
 .pytest_cache/
+models/
