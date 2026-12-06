@@ -27,6 +27,7 @@ from pathlib import Path
 from ..jd import analyze
 from ..schema import Job
 from ..skills import default
+from .quality import clean_title
 
 MIN_SKILLS = 3
 MIN_CHARS = 200
@@ -65,8 +66,8 @@ def post_title(body: str, fallback: str) -> str:
     for line in body.splitlines()[:12]:
         line = line.strip(" -*•|:#🚀🚨📢🔥✨💼")
         if 6 <= len(line) <= 120 and _TECH_TITLE.search(line):
-            return line
-    return fallback
+            return clean_title(line) or line
+    return clean_title(fallback) or fallback
 
 
 def from_linkedin(path: Path) -> Iterator[dict]:

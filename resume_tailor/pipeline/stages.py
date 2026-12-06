@@ -24,6 +24,7 @@ from .prompt import (SYSTEM, TEACHER_SYSTEM, assistant_message, build_task, pars
                      teacher_message, user_message)
 from .seeds import as_bullets
 from .teacher import Teacher, TeacherError
+from .quality import backwards_claim, clean_title
 from .validate import revert_cosmetic, validate
 
 
@@ -145,6 +146,14 @@ def filter_raw(raw_path: Path, clean_path: Path, rejected_path: Path) -> Counter
     for r in read_jsonl(raw_path):
         out = revert_cosmetic(r["task"], parse_reply(r["reply"]), tax)
         reasons = validate(r["task"], out, tax)
+        # Data-only checks (inference never sees these inputs fail):
+        title = clean_title(r["task"]["job_title"], tax)
+        if title is None:
+            reasons.append("job title names no role (post is not a job ad)")
+        else:
+            r["task"] = {**r["task"], "job_title": title}
+        if any(backwards_claim(b["text"]) for b in r["task"]["bullets"]):
+            reasons.append("original bullet makes a backwards claim (e.g. 'increased load time')")
         if reasons:
             rejected.append({**r, "reasons": reasons})
             for reason in reasons:

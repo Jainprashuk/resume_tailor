@@ -12,6 +12,7 @@ import re
 
 from ..skills import Taxonomy, default
 from .prompt import MAX_CHARS
+from .quality import new_terms
 
 # Digits glued to letters ("D3.js", "S3", "HTML5") are names, not facts.
 _NUM = re.compile(r"(?<![A-Za-z\d.])\d+(?:[.,]\d+)?")
@@ -50,6 +51,9 @@ def validate(task: dict, out: list[str] | None, tax: Taxonomy | None = None) -> 
         # ("Improved" -> "Optimized") teaches the student nothing but drift.
         if not (found - set(tax.find(b["text"]))) and new.strip() != b["text"].strip():
             reasons.append(f"#{i} rewords without adding a skill; return it unchanged")
+        invented = new_terms(b["text"], new, tax) if new.strip() != b["text"].strip() else []
+        if invented:
+            reasons.append(f"#{i} introduces names that are not in the original: {invented}")
         if numbers(new) != numbers(b["text"]):
             reasons.append(f"#{i} changed numbers: {sorted(numbers(b['text']))} -> {sorted(numbers(new))}")
         if len(new) > MAX_CHARS:

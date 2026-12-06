@@ -140,6 +140,7 @@ def synthetic(teacher: Teacher, n: int, seed: int = 7, log=print) -> Iterator[di
 
 
 def _parse_seed(reply: str, p: dict) -> dict | None:
+    from .quality import backwards_claim
     from .validate import numbers
 
     start, end = reply.find("{"), reply.rfind("}")
@@ -164,6 +165,8 @@ def _parse_seed(reply: str, p: dict) -> dict | None:
         if tax.find(plain):                           # masking left a tech behind
             continue
         if numbers(plain) != numbers(full):           # the two versions disagree on facts
+            continue
+        if backwards_claim(full):                     # "increased load time by 30%"
             continue
         bullets.append({"text": plain, "tags": tags, "full": full})
     if len(bullets) < 2 or not isinstance(data.get("title"), str):

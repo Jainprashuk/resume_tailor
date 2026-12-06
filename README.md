@@ -133,7 +133,13 @@ job posts, never anyone's contact details.
 **What `filter` rejects** (`pipeline/validate.py`): bad JSON, wrong bullet
 count, naming a skill outside the bullet's allowed list, any changed, added or
 dropped number, more than 220 chars, first person, surfacing fewer wanted skills
-than before, or returning the input unchanged when it could have improved it.
+than before, returning the input unchanged when it could have improved it, or
+introducing a capitalised name or acronym that is in neither the original nor
+the skill list (e.g. "AWS **IAM**" from "access controls"). On top of that
+(`pipeline/quality.py`, data only): posts whose title names no role (people's
+project showcases, hooks, skill lists) are dropped and the rest get a clean
+title ("We're Hiring | UI Developer" → "UI Developer"), and seeds that make a
+backwards claim ("*increased* load time by 30%") are dropped.
 Expect to lose 10–30% of real teacher output. That's the point.
 
 **Split.** Train, val and test are split by *seed*, so no entry seen in

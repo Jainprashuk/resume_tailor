@@ -52,25 +52,30 @@ class Taxonomy:
                 patterns.append((re.compile(_LEFT + re.escape(term) + _RIGHT, flags), s.name))
         self._patterns = patterns
 
-    def find(self, text: str) -> dict[str, int]:
-        """Canonical skill -> number of mentions in `text`."""
-        counts: dict[str, int] = {}
+    def spans(self, text: str) -> list[tuple[int, int, str]]:
+        """(start, end, canonical skill) for each mention in `text`."""
         if not text:
-            return counts
+            return []
         spans: list[tuple[int, int, str]] = []
         for pat, name in self._patterns:
             spans += [(m.start(), m.end(), name) for m in pat.finditer(text)]
         # A match inside a longer match of another skill is part of that name,
         # not a mention: "React Native" is not React, "Tailwind CSS" not CSS,
         # and "React.js" is one mention of React, not two.
-        seen: set[tuple[int, int, str]] = set()
+        kept: list[tuple[int, int, str]] = []
         for s, e, name in spans:
             if any(s2 <= s and e <= e2 and (e2 - s2) > (e - s)
                    for s2, e2, _ in spans):
                 continue
-            if (s, e, name) in seen:  # two aliases of one skill on the same text
+            if (s, e, name) in kept:  # two aliases of one skill on the same text
                 continue
-            seen.add((s, e, name))
+            kept.append((s, e, name))
+        return sorted(kept)
+
+    def find(self, text: str) -> dict[str, int]:
+        """Canonical skill -> number of mentions in `text`."""
+        counts: dict[str, int] = {}
+        for _, _, name in self.spans(text):
             counts[name] = counts.get(name, 0) + 1
         return counts
 
