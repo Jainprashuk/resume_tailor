@@ -106,6 +106,33 @@ def _home_group(skill: str, groups: list[SkillGroup], tax: Taxonomy) -> int:
     return max(range(len(groups)), key=lambda i: same(groups[i]))
 
 
+def claim(resume: Resume, skill: str, places: list[tuple[str, int, int]] = (),
+          *, tax: Taxonomy | None = None) -> tuple[Resume, str]:
+    """You say you have `skill`. Tag it on the bullets where you used it
+    (`places`: ("experience"|"project", entry index, bullet index)) -- tailoring
+    then lists it under Skills and the model may name it in those bullets.
+    With no places it goes straight into the Skills section. Returns the
+    updated resume (a copy) and the skill's canonical name."""
+    tax = tax or default()
+    name = tax.canonical(skill) or skill.strip()
+    if not name:
+        raise ValueError("No skill given.")
+    r = resume.model_copy(deep=True)
+    for kind, ei, bi in places:
+        entries = r.experience if kind == "experience" else r.projects
+        if not (0 <= ei < len(entries) and 0 <= bi < len(entries[ei].bullets)):
+            raise ValueError(f"No bullet {kind} #{ei + 1}.{bi + 1}.")
+        b = entries[ei].bullets[bi]
+        if name not in b.tags:
+            b.tags.append(name)
+    listed = {tax.canonical(i) or i for g in r.skills for i in g.items}
+    if not places and name not in listed:
+        if not r.skills:
+            r.skills.append(SkillGroup(name="Skills", items=[]))
+        r.skills[_home_group(name, r.skills, tax)].items.append(name)
+    return r, name
+
+
 def tailor(resume: Resume, job: Job, *, tax: Taxonomy | None = None,
            embedder: Embedder | None = None, max_projects: int = 3) -> TailorResult:
     tax = tax or default()

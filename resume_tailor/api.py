@@ -50,7 +50,7 @@ from .render import to_html, to_pdf
 from .rewrite import DEFAULT_MODEL, model_available, rewrite
 from .schema import Job, Resume
 from .skills import default
-from .tailor import tailor
+from .tailor import claim, tailor
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = Path(__file__).resolve().parent / "web"
@@ -77,6 +77,17 @@ class TailorIn(ScoreIn):
 
 class ResumeIn(BaseModel):
     resume: Resume
+
+
+class Place(BaseModel):
+    kind: str            # "experience" | "project"
+    entry: int
+    bullet: int
+
+
+class ClaimIn(ResumeIn):
+    skill: str
+    places: list[Place] = []
 
 
 MAX_PDF = 5 * 1024 * 1024
@@ -163,6 +174,16 @@ def tailor_route(body: TailorIn) -> dict:
     if body.options.pdf:
         out["pdf_base64"] = base64.b64encode(to_pdf(final)).decode()
     return out
+
+
+@app.post("/api/claim")
+def claim_route(body: ClaimIn) -> dict:
+    """"I have this": add a missing skill the user really has to their resume."""
+    try:
+        r, name = claim(body.resume, body.skill, [(p.kind, p.entry, p.bullet) for p in body.places])
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"resume": r.model_dump(), "skill": name}
 
 
 @app.post("/render/pdf")

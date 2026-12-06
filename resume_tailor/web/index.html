@@ -85,6 +85,14 @@
   .chip.sugg { background: #fff; border: 1px dashed #aab3c2; color: var(--muted); cursor: pointer; }
   .chip.sugg:hover { border-color: var(--accent); color: var(--accent); }
   .chip.named { background: #eef0f3; color: var(--muted); }
+  button.chip.have { border: 1px solid transparent; cursor: pointer; font: inherit; font-size: 12px; }
+  button.chip.have:hover, button.chip.have.on { border-color: currentColor; }
+  button.chip.have::after { content: " + I have this"; opacity: .75; }
+  .claim { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #fafbfc; }
+  .claim .opts { max-height: 260px; overflow: auto; margin: 8px 0; }
+  .claim .opts h4 { margin: 8px 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .claim .opts label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 3px 0; font-weight: 400; margin: 0; }
+  .claim .opts input { margin-top: 3px; }
   .rv-bullet { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
   .rv-bullet .row { margin-top: 6px; }
   .rv-bullet input.add { width: 150px; padding: 3px 8px; font-size: 12px; }
@@ -292,7 +300,8 @@ document.querySelectorAll("nav button").forEach((b) => b.onclick = () => show(b.
 document.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => show(b.dataset.goto));
 
 // ── tailor: a 5-step flow ─────────────────────────────────────────────────
-const state = { resume: null, source: "", meta: null, result: null, reverted: new Set(), maxStep: 1, pdfUrl: null };
+const state = { resume: null, source: "", meta: null, result: null, reverted: new Set(), maxStep: 1, pdfUrl: null,
+                job: null, claimed: [], claiming: null };
 
 function goto(n) {
   state.maxStep = Math.max(state.maxStep, n);
@@ -447,15 +456,65 @@ $("#run").onclick = async () => {
   const useModel = $("#use-model").checked;
   $("#run").disabled = true; $("#run").textContent = useModel ? "Tailoring… (model: a few seconds per entry)" : "Tailoring…";
   try {
-    state.result = await api("/tailor", { resume: state.resume, job, options: { rewrite: useModel } });
-    state.reverted = new Set();
-    renderResult();
+    state.job = job; state.claimed = []; state.claiming = null;
+    await tailorNow();
     goto(4);
   } catch (e) { err("#tailor-err", e.message); }
   finally { $("#run").disabled = false; $("#run").textContent = "Tailor my resume →"; }
 };
 
+async function tailorNow() {
+  state.result = await api("/tailor", { resume: state.resume, job: state.job, options: { rewrite: $("#use-model").checked } });
+  state.reverted = new Set();
+  renderResult();
+}
+
+// "I have this": a missing skill the user really has. Tag it on the bullets
+// where they used it (or just list it under Skills), then tailor again.
+function claimPanel(skill) {
+  const r = state.resume;
+  const group = (title, entries, kind) => entries.map((en, ei) => !en.bullets.length ? "" : `
+    <h4>${esc(kind === "experience" ? `${en.title}, ${en.company}` : en.name)}</h4>
+    ${en.bullets.map((b, bi) => `<label><input type="checkbox" data-place="${kind}.${ei}.${bi}"
+        ${b.tags.includes(skill) ? "checked" : ""}><span>${esc(b.text)}</span></label>`).join("")}`).join("");
+  return `<div class="claim">
+    <b>Where did you use ${esc(skill)}?</b>
+    <div class="small muted">Tick the work it was part of, so the model can mention it there. Tick nothing to only list it under Skills.
+      This goes on your resume: add it only if you could talk about it in an interview.</div>
+    <div class="opts">${group("Experience", r.experience, "experience")}${group("Projects", r.projects, "project")}</div>
+    <div class="row">
+      <button class="btn primary inline" id="claim-go">I have ${esc(skill)} → tailor again</button>
+      <button class="btn" id="claim-cancel">Cancel</button>
+      <span class="err small" id="claim-err"></span>
+    </div></div>`;
+}
+
+async function doClaim(skill) {
+  const places = [...$("#result").querySelectorAll("[data-place]:checked")].map((el) => {
+    const [kind, entry, bullet] = el.dataset.place.split(".");
+    return { kind, entry: +entry, bullet: +bullet };
+  });
+  const go = $("#claim-go");
+  go.disabled = true; go.textContent = "Tailoring again…";
+  try {
+    const out = await api("/api/claim", { resume: state.resume, skill, places });
+    state.resume = out.resume;
+    state.claimed.push({ skill: out.skill, where: places.length ? `${places.length} bullet(s)` : "Skills section" });
+    state.claiming = null;
+    if ($("#save-resume").checked) { try { await api("/api/my-resume", { resume: state.resume }); } catch {} }
+    await tailorNow();
+  } catch (e) {
+    go.disabled = false; go.textContent = `I have ${skill} → tailor again`;
+    $("#claim-err").textContent = e.message;
+  }
+}
+
 // 4 · Review
+function haveChips(list, cls) {
+  return `<div class="chips">${list.map((s) => `<button class="chip ${cls} have ${state.claiming === s ? "on" : ""}"
+    data-have="${esc(s)}" title="Click if you really have ${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
+}
+
 function renderResult() {
   const r = state.result, a = r.after, b = r.before;
   const missReq = a.missing.filter((m) => !m.preferred).map((m) => m.skill);
@@ -480,9 +539,12 @@ function renderResult() {
           <span>Title match</span><div><div class="small">${pct(b.title_match)} → <b>${pct(a.title_match)}</b></div><div class="bar"><i style="width:${pct(a.title_match)}"></i></div></div>
         </div>
         <label>Matched</label>${a.matched.length ? chips(a.matched, "good") : '<span class="muted small">None</span>'}
-        <label>Missing: required</label>${missReq.length ? chips(missReq, "bad") : '<span class="muted small">None 🎉</span>'}
-        ${missPref.length ? `<label>Missing: nice to have</label>${chips(missPref, "warn")}` : ""}
-        <p class="small muted" style="margin-top:10px">Missing skills are never added. Add one to your resume only if you really have it.</p>
+        <label>Missing: required</label>${missReq.length ? haveChips(missReq, "bad") : '<span class="muted small">None 🎉</span>'}
+        ${missPref.length ? `<label>Missing: nice to have</label>${haveChips(missPref, "warn")}` : ""}
+        ${state.claiming ? claimPanel(state.claiming) : `<p class="small muted" style="margin-top:10px">
+          Missing skills are never added for you. If you really have one, click it.</p>`}
+        ${state.claimed.length ? `<p class="small" style="margin-top:10px">You added: ${state.claimed.map((c) =>
+          `<b>${esc(c.skill)}</b> <span class="muted">(${esc(c.where)})</span>`).join(", ")}</p>` : ""}
       </div>
       <div class="card">
         <h2>What changed</h2>
@@ -512,6 +574,14 @@ function renderResult() {
             </div>`; }).join("")}
         </div>`).join("")}
     </div>`;
+  $("#result").querySelectorAll("[data-have]").forEach((el) => el.onclick = () => {
+    state.claiming = state.claiming === el.dataset.have ? null : el.dataset.have;
+    renderResult();
+  });
+  if (state.claiming) {
+    $("#claim-go").onclick = () => doClaim(state.claiming);
+    $("#claim-cancel").onclick = () => { state.claiming = null; renderResult(); };
+  }
   $("#result").querySelectorAll("[data-rev]").forEach((el) => el.onchange = () => {
     el.checked ? state.reverted.delete(el.dataset.rev) : state.reverted.add(el.dataset.rev);
     renderResult();
