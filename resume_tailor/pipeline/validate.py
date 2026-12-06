@@ -19,6 +19,33 @@ _NUM = re.compile(r"(?<![A-Za-z\d.])\d+(?:[.,]\d+)?")
 _FIRST_PERSON = re.compile(r"\b(I|my|me|we|our)\b")
 
 
+_WORD = re.compile(r"[a-z][a-z0-9+#.\-]*")
+_STOP = set("""about after also among and around based both build built from have into more most other over such than that
+the their them then there these this those through used using with within while where which across along being""".split())
+# Action verbs get restructured ("Reduced X by implementing Y" -> "Implemented Y, reducing X"); that's fine.
+_VERBS = set("""improv reduc optimiz implement enhanc increas decreas automat configur integrat refactor develop
+design creat enabl ensur deliver lead led manag boost streamlin accelerat achiev establish launch migrat
+architect engineer employ utiliz leverag drive driv own scal support handl perform work cut ship""".split())
+
+
+def _stem(w: str) -> str:
+    w = w.strip(".-")
+    for suf in ("ations", "ation", "ments", "ment", "ings", "ing", "ies", "ied", "ed", "es", "s", "e"):
+        if len(w) > len(suf) + 3 and w.endswith(suf):
+            return w[: -len(suf)]
+    return w
+
+
+def content_words(text: str) -> set[str]:
+    """Stems of meaningful words (4+ letters, not filler, not action verbs): the details a rewrite must keep."""
+    out = set()
+    for w in _WORD.findall(text.lower()):
+        st = _stem(w)
+        if len(w) >= 4 and w not in _STOP and not any(st.startswith(v) for v in _VERBS):
+            out.add(st)
+    return out
+
+
 def numbers(text: str) -> set[str]:
     return {n.replace(",", "") for n in _NUM.findall(text)}
 
@@ -54,6 +81,11 @@ def validate(task: dict, out: list[str] | None, tax: Taxonomy | None = None) -> 
         invented = new_terms(b["text"], new, tax) if new.strip() != b["text"].strip() else []
         if invented:
             reasons.append(f"#{i} introduces names that are not in the original: {invented}")
+        orig_words = content_words(b["text"])
+        if orig_words and new.strip() != b["text"].strip():
+            lost = orig_words - content_words(new)
+            if len(lost) > max(2, 0.2 * len(orig_words)):
+                reasons.append(f"#{i} drops details from the original: {sorted(lost)[:6]}")
         if numbers(new) != numbers(b["text"]):
             reasons.append(f"#{i} changed numbers: {sorted(numbers(b['text']))} -> {sorted(numbers(new))}")
         # Judge only what the rewrite adds: a real resume's bullet may already be long.

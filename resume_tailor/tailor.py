@@ -128,9 +128,9 @@ def tailor(resume: Resume, job: Job, *, tax: Taxonomy | None = None,
         bullets = [b for b, _ in picked]
         ordered = sorted(bullets, key=lambda b: -sc.bullet(b))
         if swapped:
-            changes.append(f"{e.company}: used a better-fitting wording for {swapped} bullet(s).")
+            changes.append(f"{e.title}, {e.company}: used a better-fitting wording for {swapped} bullet(s).")
         if [b.text for b in ordered] != [b.text for b in bullets]:
-            changes.append(f"{e.company}: moved the most relevant bullets to the top.")
+            changes.append(f"{e.title}, {e.company}: moved the most relevant bullets to the top.")
         e.bullets = ordered
 
     projects: list[Project] = []

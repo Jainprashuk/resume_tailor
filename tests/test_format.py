@@ -120,3 +120,16 @@ def test_style_round_trip_from_a_rendered_pdf():
     st = extract_style(to_pdf(_resume(LATEX)))
     assert (st.page_width, st.font, st.bullet, st.date_style, st.header_align) == (612, "lm", "–", "inline", "center")
     assert st.name_case == "smallcaps" and st.heading_rule
+
+
+def test_rewrite_that_drops_details_is_rejected_but_restructuring_is_fine():
+    orig = ("Led end-to-end development of anchor management workflows, including onboarding pipelines, "
+            "borrower-facility tracking, and analytics dashboards used by internal credit teams.")
+    task = {"wanted": ["React"], "bullets": [{"text": orig, "may_mention": ["React"]}]}
+    dropped = "Led end-to-end development of anchor management workflows using React, including onboarding pipelines."
+    assert any("drops details" in x for x in validate(task, [dropped]))
+    kept = orig.replace("workflows,", "workflows in React,")
+    assert not validate(task, [kept])
+    t2 = {"wanted": ["Python"], "bullets": [{"text": "Improved data pipeline reliability by 50% through implementing automated testing and validation.",
+                                              "may_mention": ["Python"]}]}
+    assert not validate(t2, ["Implemented automated testing and validation in Python, improving data pipeline reliability by 50%."])
