@@ -80,6 +80,15 @@
   .toggle input:disabled + span { color: var(--muted); }
   .chip.model { background: #f1eaff; color: #6b3fd4; }
   .bullet .attempt { margin-top: 6px; padding: 6px 8px; background: var(--bad-soft); border-radius: 6px; font-size: 12px; }
+  .chip.tag { background: var(--accent); color: #fff; cursor: pointer; }
+  .chip.tag:hover::after { content: " ×"; }
+  .chip.sugg { background: #fff; border: 1px dashed #aab3c2; color: var(--muted); cursor: pointer; }
+  .chip.sugg:hover { border-color: var(--accent); color: var(--accent); }
+  .chip.named { background: #eef0f3; color: var(--muted); }
+  .rv-bullet { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+  .rv-bullet .row { margin-top: 6px; }
+  .rv-bullet input.add { width: 150px; padding: 3px 8px; font-size: 12px; }
+  .warn-box { background: var(--warn-soft); color: var(--warn); padding: 10px 12px; border-radius: 8px; margin: 10px 0; font-size: 13px; }
   .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
   @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } .scores { grid-template-columns: 1fr; } }
 </style>
@@ -102,6 +111,8 @@
         <h2>Input</h2>
         <label>Resume</label>
         <div class="row">
+          <button class="btn" id="upload-btn"><b>Upload PDF…</b></button>
+          <input type="file" id="upload" accept="application/pdf,.pdf" hidden>
           <button class="btn" id="load-example">Example resume</button>
           <button class="btn" id="load-mine">My resume (my/resume.json)</button>
         </div>
@@ -129,7 +140,7 @@
       </div>
 
       <div id="result">
-        <div class="card empty">Load a resume, add a job, then click <b>Tailor resume</b>.</div>
+        <div class="card empty"><b>Upload your resume PDF</b> (or load the example), add a job, then click <b>Tailor resume</b>.</div>
       </div>
     </div>
   </section>
@@ -238,6 +249,94 @@ function setJob(j) {
 }
 $("#job-desc").addEventListener("input", () => { $("#job-desc").dataset.tags = "[]"; });
 
+// ── PDF import + review ───────────────────────────────────────────────────
+let parsed = null;   // {resume, suggestions, named, declared, report}
+
+$("#upload-btn").onclick = () => $("#upload").click();
+$("#upload").onchange = async () => {
+  const f = $("#upload").files[0];
+  $("#upload").value = "";
+  if (!f) return;
+  $("#tailor-err").innerHTML = "";
+  $("#upload-btn").disabled = true;
+  $("#result").innerHTML = `<div class="card empty">Reading <b>${esc(f.name)}</b> with your local model… about a minute. It only happens once per resume.</div>`;
+  try {
+    const r = await fetch("/parse", { method: "POST", headers: { "Content-Type": "application/pdf" }, body: f });
+    const j = await r.json();
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail));
+    parsed = j;
+    renderReview();
+  } catch (e) {
+    $("#result").innerHTML = `<div class="card empty">Upload a PDF or load a resume to start.</div>`;
+    $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  } finally { $("#upload-btn").disabled = false; }
+};
+
+function renderReview() {
+  const { resume, report } = parsed;
+  const entries = [
+    ...resume.experience.map((e, i) => ({ kind: "experience", i, title: `${e.title} — ${e.company}`, sub: [e.start, e.end].filter(Boolean).join(" – "), e })),
+    ...resume.projects.map((p, i) => ({ kind: "projects", i, title: p.name, sub: p.tags.length ? "Tech: " + p.tags.join(", ") : "", e: p })),
+  ];
+  const nBullets = entries.reduce((n, x) => n + x.e.bullets.length, 0);
+  $("#result").innerHTML = `
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Review your resume</h2>
+        <span class="small muted">${report.pages} page(s) · ${nBullets} bullets · read in ${report.seconds}s</span>
+      </div>
+      <p class="small" style="margin:10px 0 0">
+        <b>Tags decide what the model may say.</b> It will only ever mention a skill that a bullet's text names
+        <span class="chip named">grey</span> or that you tagged <span class="chip tag" style="cursor:default">blue</span>.
+        Add a suggestion <span class="chip sugg" style="cursor:default">dashed</span> only if that bullet really used it. You do this once.
+      </p>
+      ${report.dropped.length ? `<div class="warn-box"><b>Left out ${report.dropped.length} item(s) that didn't match your PDF word for word</b>
+        (the reader never adds text you didn't write):<ul class="plain">${report.dropped.map((d) => `<li>${esc(d.where)}: “${esc(d.text)}” <span class="muted">(${esc(d.reason)})</span></li>`).join("")}</ul>
+        Add them back with “Edit resume JSON” if they're yours.</div>` : ""}
+      ${report.flagged.length ? `<div class="warn-box">${report.flagged.map(esc).join("<br>")}</div>` : ""}
+      <div class="kv"><span>Name</span><span>${esc(resume.basics.name)} <span class="muted small">${esc([resume.basics.email, resume.basics.phone, resume.basics.location].filter(Boolean).join(" · "))}</span></span>
+        <span>Skills</span><span>${resume.skills.length ? resume.skills.map((g) => `<b>${esc(g.name)}:</b> ${esc(g.items.join(", "))}`).join("<br>") : '<span class="muted">none found</span>'}</span>
+        <span>Education</span><span>${resume.education.map((e) => esc([e.degree, e.school].filter(Boolean).join(", "))).join("<br>") || '<span class="muted">none found</span>'}</span></div>
+      <datalist id="declared">${parsed.declared.map((d) => `<option value="${esc(d)}">`).join("")}</datalist>
+      ${entries.map((x) => `
+        <div class="diff-entry"><h3>${esc(x.title)} <span class="small muted" style="font-weight:400">${esc(x.sub)}</span></h3>
+          ${x.e.bullets.map((b, j) => {
+            const key = `${x.kind}.${x.i}.${j}`;
+            const named = parsed.named[key] || [];
+            const sugg = (parsed.suggestions[key] || []).filter((s) => !b.tags.includes(s));
+            return `<div class="rv-bullet">${esc(b.text)}
+              <div class="row">
+                ${named.map((s) => `<span class="chip named" title="named in the text">${esc(s)}</span>`).join("")}
+                ${b.tags.map((t) => `<span class="chip tag" data-key="${key}" data-del="${esc(t)}" title="click to remove">${esc(t)}</span>`).join("")}
+                ${sugg.map((s) => `<span class="chip sugg" data-key="${key}" data-add="${esc(s)}" title="add if this bullet used it">+ ${esc(s)}</span>`).join("")}
+                <input class="add" list="declared" data-key="${key}" placeholder="+ add skill">
+              </div></div>`;
+          }).join("") || '<div class="small muted">No bullets.</div>'}
+        </div>`).join("")}
+      <div class="row" style="margin-top:16px">
+        <button class="btn primary" id="use-parsed" style="width:auto;margin:0;padding:8px 16px">Use this resume</button>
+        <button class="btn" id="save-parsed">Save as my/resume.json</button>
+      </div>
+    </div>`;
+  const bulletOf = (key) => { const [k, i, j] = key.split("."); return parsed.resume[k][+i].bullets[+j]; };
+  $("#result").querySelectorAll("[data-add]").forEach((el) => el.onclick = () => { bulletOf(el.dataset.key).tags.push(el.dataset.add); renderReview(); });
+  $("#result").querySelectorAll("[data-del]").forEach((el) => el.onclick = () => {
+    const b = bulletOf(el.dataset.key); b.tags = b.tags.filter((t) => t !== el.dataset.del); renderReview(); });
+  $("#result").querySelectorAll("input.add").forEach((el) => el.onchange = () => {
+    const v = el.value.trim(), b = bulletOf(el.dataset.key);
+    if (v && !b.tags.includes(v)) { b.tags.push(v); renderReview(); }
+  });
+  $("#use-parsed").onclick = () => {
+    setResume(parsed.resume, "uploaded PDF");
+    $("#result").innerHTML = `<div class="card empty">Resume loaded. Add a job on the left, then click <b>Tailor resume</b>.</div>`;
+  };
+  $("#save-parsed").onclick = async () => {
+    try { const r = await api("/api/my-resume", { resume: parsed.resume }); setResume(parsed.resume, "my/resume.json");
+          $("#save-parsed").textContent = "Saved ✓"; $("#save-parsed").disabled = true; }
+    catch (e) { $("#tailor-err").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  };
+}
+
 $("#load-example").onclick = async () => setResume((await api("/api/example")).resume, "example resume");
 $("#load-mine").onclick = async () => {
   try { setResume(await api("/api/my-resume"), "my/resume.json"); $("#tailor-err").innerHTML = ""; }
@@ -321,6 +420,7 @@ function renderResult(r) {
       <div class="row" style="justify-content:space-between;margin-bottom:10px">
         <h2 style="margin:0">Tailored resume</h2>
         <div class="row">
+          <button class="btn primary" id="dl-pdf" style="width:auto;margin:0;padding:7px 14px">Download PDF</button>
           <button class="btn" id="dl-html">Download HTML</button>
           <button class="btn" id="dl-json">Download JSON</button>
           <button class="btn" id="print">Print / Save PDF</button>
@@ -338,6 +438,18 @@ function renderResult(r) {
   $("#dl-html").onclick = () => download("resume-tailored.html", r.html, "text/html");
   $("#dl-json").onclick = () => download("resume-tailored.json", JSON.stringify(r.resume, null, 2), "application/json");
   $("#print").onclick = () => $("#preview").contentWindow.print();
+  $("#dl-pdf").onclick = async () => {
+    $("#dl-pdf").disabled = true; $("#dl-pdf").textContent = "Rendering…";
+    try {
+      const res = await fetch("/render/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ resume: r.resume }) });
+      if (!res.ok) throw new Error(`PDF failed (${res.status})`);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await res.blob());
+      a.download = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "resume.pdf";
+      a.click(); URL.revokeObjectURL(a.href);
+    } catch (e) { alert(e.message); }
+    finally { $("#dl-pdf").disabled = false; $("#dl-pdf").textContent = "Download PDF"; }
+  };
   $("#result").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 

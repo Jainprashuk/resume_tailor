@@ -7,7 +7,8 @@ write. A standalone module now, built to plug into Outreach later.
 ## Run it
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e '.[api,dev]'
+python3 -m venv .venv && .venv/bin/pip install -e '.[api,pdf,dev]'
+brew install pango           # for PDF output (WeasyPrint)
 
 # score a resume against a job
 .venv/bin/python -m resume_tailor score  examples/resume.example.json examples/job.frontend.json
@@ -24,8 +25,19 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[api,dev]'
 .venv/bin/python -m pytest -q
 ```
 
-Put your real resume in `my/resume.json` (gitignored), copying the shape of
-`examples/resume.example.json`.
+**Easiest:** open the UI, click **Upload PDF…**, review the tags once, and save it as
+`my/resume.json` (gitignored). Or write that file by hand from `examples/resume.example.json`.
+
+## PDF in, PDF out
+
+- **In: `POST /parse`** (raw PDF body). pdfplumber reads the text; qwen3:8b (`RT_PARSE_MODEL`)
+  splits it into the resume shape; code then checks every bullet, skill and project tech item
+  against the PDF and drops whatever doesn't match (reported, never silently fixed). Scanned
+  PDFs (no text layer) are refused with a clear message. About 50 s a resume on an M2, once.
+- **Review (once):** bullet tags decide which skills the model may mention, so the UI shows each
+  bullet with the skills its text names, plus suggestions from the same job/project, to confirm.
+- **Out: `POST /render/pdf`** or `options.pdf` on `/tailor`: a text-based A4 PDF from the
+  ATS template (WeasyPrint). It's our single-column layout, not the user's original design.
 
 ## Writing your resume for it
 
@@ -54,6 +66,7 @@ Tailoring only **chooses and orders** what you wrote. It never writes. So:
 | `guard.py` | No-fabrication check. Has an `allow_rephrase` mode for model-written text. |
 | `render.py` | Single-column ATS-friendly HTML (A4 print CSS) and plain text. |
 | `rewrite.py` | Tier 1: the fine-tuned model rewords Tier 0's bullets (Ollama). Each bullet must pass `validate()`; a failing one keeps your wording; the resume must pass the guard. Model down → Tier 0 result. |
+| `parse.py` | PDF → Resume: text extraction, model structuring, word-for-word verification, tag suggestions. |
 | `embed.py` | Optional local embeddings (`pip install '.[embed]'`, then `--embed`) for semantic ranking. |
 
 ## Roadmap
@@ -85,7 +98,7 @@ Tailoring only **chooses and orders** what you wrote. It never writes. So:
 6. **Outreach.** Call `POST /tailor` per approved job. Store the resume as
    JSON in Outreach (it holds only the uploaded file today). Shared auth via
    `User.apps`, plus a service token on this API.
-7. **PDF.** Server-side PDF rendering for email attachments.
+7. **PDF in/out: done.** Next: OCR for scanned resumes.
 
 ## Dataset pipeline (`resume_tailor/pipeline/`)
 

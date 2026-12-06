@@ -8,6 +8,7 @@ dependencies = ["pydantic>=2.7"]
 [project.optional-dependencies]
 api = ["fastapi>=0.110", "uvicorn>=0.29"]
 embed = ["fastembed>=0.3"]
+pdf = ["weasyprint>=62", "pdfplumber>=0.11"]   # weasyprint also needs: brew install pango
 dev = ["pytest>=8"]
 
 [build-system]

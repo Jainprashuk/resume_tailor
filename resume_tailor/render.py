@@ -3,7 +3,8 @@ Render a (tailored) resume as ATS-friendly HTML and plain text.
 
 ATS-friendly means: one column, standard section headings, real text (no
 images, icons, tables or text boxes), common fonts. The HTML has print CSS for
-A4, so "Print -> Save as PDF" gives a clean PDF; server-side PDF comes later.
+A4; `to_pdf` renders the same HTML server-side with WeasyPrint (text-based PDF,
+so ATS parsers read it). WeasyPrint needs Pango: `brew install pango`.
 """
 
 from __future__ import annotations
@@ -114,3 +115,12 @@ def to_text(r: Resume) -> str:
         section("Certifications")
         lines += [f"- {c}" for c in r.certifications]
     return "\n".join(lines) + "\n"
+
+
+def to_pdf(r: Resume) -> bytes:
+    """The resume as a text-based A4 PDF (same layout as `to_html`)."""
+    try:
+        from weasyprint import HTML
+    except ImportError as exc:  # pragma: no cover -- depends on the machine
+        raise RuntimeError("PDF output needs WeasyPrint: pip install '.[pdf]' (and brew install pango)") from exc
+    return HTML(string=to_html(r)).write_pdf()   # PDF title comes from the HTML <title>

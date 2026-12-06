@@ -4,12 +4,16 @@ HTTP API and the local web UI.
   GET  /                    the UI (resume_tailor/web/index.html)
   GET  /health
   POST /score   {resume, job}            -> ScoreReport
-  POST /tailor  {resume, job, options}   -> {resume, role, before, after, changes, diff, rewrite?, html?}
+  POST /tailor  {resume, job, options}   -> {resume, role, before, after, changes, diff, rewrite?, html?, pdf_base64?}
                 options.rewrite: also run the fine-tuned model (Tier 1) after Tier 0
+                options.pdf: include the tailored resume as a base64 PDF
+  POST /parse   <PDF bytes>               -> {resume, suggestions, declared, report}   (one-time import)
+  POST /render/pdf {resume}               -> application/pdf
 
   UI helpers (read local files; nothing here is meant for Outreach):
   GET  /api/example                      example resume + sample jobs
   GET  /api/my-resume                    my/resume.json if you created it
+  POST /api/my-resume {resume}           save it there (local use only)
   GET  /api/model                        is the rewrite model available in Ollama?
   GET  /api/jobs?role=&q=&offset=&limit= collected JDs (datasets/jds.jsonl)
   GET  /api/jobs/{id}
@@ -32,13 +36,16 @@ from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+import base64
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from .ats import score
 from .guard import check
-from .render import to_html
+from .parse import ParseError, parse_pdf
+from .render import to_html, to_pdf
 from .rewrite import DEFAULT_MODEL, model_available, rewrite
 from .schema import Job, Resume
 from .skills import default
@@ -55,6 +62,7 @@ class Options(BaseModel):
     max_projects: int = 3
     html: bool = False
     rewrite: bool = False
+    pdf: bool = False
 
 
 class ScoreIn(BaseModel):
@@ -64,6 +72,13 @@ class ScoreIn(BaseModel):
 
 class TailorIn(ScoreIn):
     options: Options = Options()
+
+
+class ResumeIn(BaseModel):
+    resume: Resume
+
+
+MAX_PDF = 5 * 1024 * 1024
 
 
 def _diff(original: Resume, tier0: Resume, final: Resume, outcomes: dict | None = None) -> list[dict]:
@@ -144,7 +159,35 @@ def tailor_route(body: TailorIn) -> dict:
     }
     if body.options.html:
         out["html"] = to_html(final)
+    if body.options.pdf:
+        out["pdf_base64"] = base64.b64encode(to_pdf(final)).decode()
     return out
+
+
+@app.post("/render/pdf")
+def render_pdf(body: ResumeIn) -> Response:
+    name = "".join(c for c in body.resume.basics.name if c.isalnum() or c in " -").strip().replace(" ", "-") or "resume"
+    return Response(to_pdf(body.resume), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}-resume.pdf"'})
+
+
+@app.post("/parse")
+async def parse_route(request: Request) -> dict:
+    """Raw PDF bytes in the body (Content-Type: application/pdf)."""
+    pdf = await request.body()
+    if not pdf:
+        raise HTTPException(400, "Send the PDF file as the request body.")
+    if len(pdf) > MAX_PDF:
+        raise HTTPException(413, "PDF is larger than 5 MB.")
+    if not pdf.startswith(b"%PDF"):
+        raise HTTPException(415, "That file is not a PDF.")
+    try:
+        r = parse_pdf(pdf)
+    except ParseError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"resume": r.resume.model_dump(), "suggestions": r.suggestions, "named": r.named, "declared": r.declared,
+            "report": {"pages": r.pages, "chars": r.chars, "seconds": r.seconds,
+                       "dropped": r.dropped, "flagged": r.flagged}}
 
 
 @app.get("/api/model")
@@ -187,6 +230,14 @@ def my_resume() -> dict:
     if not p.exists():
         raise HTTPException(404, "Create my/resume.json (copy examples/resume.example.json).")
     return json.loads(p.read_text())
+
+
+@app.post("/api/my-resume")
+def save_my_resume(body: ResumeIn) -> dict:
+    p = ROOT / "my" / "resume.json"
+    p.parent.mkdir(exist_ok=True)
+    p.write_text(json.dumps(body.resume.model_dump(), indent=2, ensure_ascii=False) + "\n")
+    return {"saved": str(p)}
 
 
 @app.get("/api/jobs")
