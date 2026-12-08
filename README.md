@@ -79,7 +79,7 @@ Tailoring only **chooses and orders** what you wrote. It never writes. So:
 | `tailor.py` | Tier 0: picks headline, summary, bullet variants; orders bullets, projects, skills. |
 | `guard.py` | No-fabrication check. Has an `allow_rephrase` mode for model-written text. |
 | `render.py` | Single-column ATS-friendly HTML (A4 print CSS) and plain text. |
-| `rewrite.py` | Tier 1: the fine-tuned model rewords Tier 0's bullets (Ollama). Each bullet must pass `validate()`; a failing one keeps your wording; the resume must pass the guard. Model down → Tier 0 result. |
+| `rewrite.py` | Tier 1: the fine-tuned model rewords Tier 0's bullets (Ollama). Each bullet must pass `validate()`; a failing one keeps your wording; the resume must pass the guard. Model down → Tier 0 result. The summary is handled separately by `qwen3:8b` (`RT_SUMMARY_MODEL`), which may only *insert* skills from your job experience into a technology list already in it ("React/Next.js, Redux + Django"); every word you wrote stays. Concept skills the model pastes in Title Case ("Web Performance") are lowercased. |
 | `style.py` | Reads a PDF's look into a `Style` (fonts, sizes, margins, headings, order, bullets, dates). |
 | `parse.py` | PDF → Resume: text extraction, model structuring, word-for-word verification, tag suggestions. |
 | `embed.py` | Optional local embeddings (`pip install '.[embed]'`, then `--embed`) for semantic ranking. |

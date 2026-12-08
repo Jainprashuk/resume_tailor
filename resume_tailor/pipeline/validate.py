@@ -12,7 +12,7 @@ import re
 
 from ..skills import Taxonomy, default
 from .prompt import MAX_CHARS
-from .quality import new_terms
+from .quality import naturalize, new_terms
 
 # Digits glued to letters ("D3.js", "S3", "HTML5") are names, not facts.
 _NUM = re.compile(r"(?<![A-Za-z\d.])\d+(?:[.,]\d+)?")
@@ -110,12 +110,13 @@ def validate(task: dict, out: list[str] | None, tax: Taxonomy | None = None) -> 
 def revert_cosmetic(task: dict, out: list[str] | None, tax: Taxonomy | None = None) -> list[str] | None:
     """Put back the original text of any bullet that was reworded without
     surfacing a new skill. Rule 6 says exactly what that bullet should have
-    been, so code can apply it instead of discarding the whole example."""
+    been, so code can apply it instead of discarding the whole example.
+    Concept skills pasted in as Title-Case labels are lowercased (`naturalize`)."""
     if out is None or len(out) != len(task["bullets"]):
         return out
     tax = tax or default()
     fixed = []
     for b, new in zip(task["bullets"], out):
         added = set(tax.find(new)) - set(tax.find(b["text"]))
-        fixed.append(new if added else b["text"])
+        fixed.append(naturalize(b["text"], new, tax) if added else b["text"])
     return fixed

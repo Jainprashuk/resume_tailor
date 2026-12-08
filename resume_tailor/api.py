@@ -154,8 +154,14 @@ def tailor_route(body: TailorIn) -> dict:
         elif r.rewritten:
             changes.append(f"Model ({r.model}) reworded {r.rewritten} bullet(s) to surface the job's skills"
                            + (f"; {r.rejected} attempt(s) broke a rule and kept your wording." if r.rejected else "."))
+        sm = r.summary
+        if sm and sm.status == "rewritten":
+            tax = default()
+            added = sorted(set(tax.find(sm.after)) - set(tax.find(sm.before)))
+            changes.append(f"Summary: added {', '.join(added)} to your stack; nothing you wrote was removed.")
         rw = {"model": r.model, "rewritten": r.rewritten, "rejected": r.rejected,
-              "calls": r.calls, "seconds": r.seconds, "error": r.error}
+              "calls": r.calls, "seconds": r.seconds, "error": r.error,
+              "summary": asdict(sm) if sm else None}
     violations = check(body.resume, final, allow_rephrase=body.options.rewrite)
     if violations:
         # Tier 0 cannot trip this, and rewrite() falls back before it would.

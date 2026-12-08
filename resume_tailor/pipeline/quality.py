@@ -84,18 +84,45 @@ def new_terms(original: str, new: str, tax: Taxonomy | None = None) -> list[str]
     flat = re.sub(r"[\s\-]", "", low)
     out = []
     for i, m in enumerate(_WORD.finditer(new)):
-        w = m.group(0)
-        if i == 0 or not (w[0].isupper() or sum(c.isupper() for c in w) >= 2):
+        if i == 0:
             continue
-        if any(s <= m.start() and m.end() <= e for s, e in covered):
+        # "Python/Django" is two names: judge each part on its own.
+        pos = m.start()
+        for w in m.group(0).split("/"):
+            start, pos = pos, pos + len(w) + 1
+            if not w or not (w[0].isupper() or sum(c.isupper() for c in w) >= 2):
+                continue
+            if any(s <= start and start + len(w) <= e for s, e in covered) or tax.find(w):
+                continue
+            if re.search(rf"(?<![a-z]){re.escape(w.lower())}(?![a-z])", low):
+                continue
+            if w.lower().replace("-", "") in flat:                # "Realtime" vs "real-time"
+                continue
+            if "-" in w and tax.find(w.split("-")[0]):            # "Redux-based"
+                continue
+            out.append(w)
+    return out
+
+
+# Skills that are ideas, not product names: ordinary words, lowercase mid-sentence
+# ("improved web performance"). The model tends to paste them as Title-Case labels.
+CONCEPTS = {"Micro-frontends", "Design Systems", "Accessibility", "Responsive Design", "Web Performance",
+            "Microservices", "Machine Learning", "Unit Testing", "System Design"}
+
+
+def naturalize(original: str, new: str, tax: Taxonomy | None = None) -> str:
+    """Lowercase concept skills the rewrite added in Title Case mid-sentence
+    ("optimized for Web Performance" -> "optimized for web performance").
+    Mentions already in the original keep the writer's own casing."""
+    tax = tax or default()
+    out = new
+    for s, e, name in reversed(tax.spans(new)):
+        text = new[s:e]
+        if name not in CONCEPTS or text == text.lower() or text in original:
             continue
-        if re.search(rf"(?<![a-z]){re.escape(w.lower())}(?![a-z])", low):
+        if s == 0 or re.search(r"[.!?:]\s*$", new[:s]):        # starts a sentence
             continue
-        if w.lower().replace("-", "") in flat:                # "Realtime" vs "real-time"
-            continue
-        if "-" in w and tax.find(w.split("-")[0]):            # "Redux-based"
-            continue
-        out.append(w)
+        out = out[:s] + text.lower() + out[e:]
     return out
 
 

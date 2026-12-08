@@ -510,6 +510,23 @@ async function doClaim(skill) {
 }
 
 // 4 · Review
+function summaryCard(sm) {
+  if (!sm || sm.status === "kept") return "";
+  const off = state.reverted.has("summary");
+  if (sm.status === "rejected") return `<div class="card" style="margin-top:16px"><h2>Summary</h2>
+    <div class="bullet same"><div class="a">${esc(sm.before)}</div>
+    <details><summary>Model attempt rejected, kept your wording</summary><div class="attempt">
+      ${sm.attempt ? `<div>${esc(sm.attempt)}</div>` : ""}<div class="muted">${sm.reasons.map(esc).join("<br>")}</div></div></details></div></div>`;
+  return `<div class="card" style="margin-top:16px"><h2>Summary</h2>
+    <p class="small muted" style="margin:0 0 6px">Only skills from your work were added to your stack. Every word you wrote is still there.</p>
+    <div class="bullet ${off ? "same" : ""}">
+      <label class="keep"><input type="checkbox" data-rev="summary" ${off ? "" : "checked"}> use tailored</label>
+      ${off ? "" : `<div class="b">${esc(sm.before)}</div>`}
+      <div class="a">${esc(off ? sm.before : sm.after)}</div>
+      <div class="meta row">${off ? "" : '<span class="chip model">model</span>'}</div>
+    </div></div>`;
+}
+
 function haveChips(list, cls) {
   return `<div class="chips">${list.map((s) => `<button class="chip ${cls} have ${state.claiming === s ? "on" : ""}"
     data-have="${esc(s)}" title="Click if you really have ${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
@@ -551,6 +568,7 @@ function renderResult() {
         ${r.changes.length ? `<ul class="plain">${r.changes.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : '<span class="muted">Nothing to change.</span>'}
       </div>
     </div>
+    ${summaryCard(r.rewrite && r.rewrite.summary)}
     <div class="card" style="margin-top:16px">
       <h2>Bullets: your wording → tailored</h2>
       <p class="small muted" style="margin:0 0 6px">Untick any change you don't want; that bullet keeps your original wording.</p>
@@ -592,6 +610,7 @@ function renderResult() {
 function finalResume() {
   const r = structuredClone(state.result.resume), nExp = r.experience.length;
   state.reverted.forEach((id) => {
+    if (id === "summary") { r.summaries[0].text = state.result.rewrite.summary.before; return; }
     const [k, i] = id.split(".").map(Number);
     const entry = k < nExp ? r.experience[k] : r.projects[k - nExp];
     if (entry && entry.bullets[i]) entry.bullets[i].text = state.result.diff[k].bullets[i].before;
